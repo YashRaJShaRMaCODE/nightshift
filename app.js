@@ -284,7 +284,7 @@ function draw() {
   const going = state === "playing" || state === "waiting";
   const live = current?.kind === "station" && going;
   const [strong, span] = $("now").children;
-  let title = current?.title ?? "Nothing on yet", note = current ? NOTES[state] ?? current.by ?? "" : "Pick a record, or turn the radio on.";
+  let title = current?.title ?? "Nothing on yet", note = current ? (state === "waiting" && current.kind === "song" ? "Starting on YouTube. An advert may come first." : NOTES[state]) ?? current.by ?? "" : "Pick a record, or turn the radio on.";
   if (live && onDial() && !listen(kept.needle, dial().length).clear) [title, note] = ["Static", "Keep turning."];
   if (strong.textContent !== title) strong.textContent = title;
   if (span.textContent !== note) span.textContent = note;

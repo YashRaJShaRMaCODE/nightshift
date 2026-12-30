@@ -82,7 +82,7 @@ async function songs(old) {
     if ([400, 401, 403, 404].includes(reply.status)) return gone.add(song.id);
     const label = reply.ok ? await reply.json() : {};
     if (reply.ok && !label.title) gone.add(song.id);
-    if (label.author_name) song.by = clean(label.author_name);
+    if (label.author_name) song.by = clean(label.author_name).replace(/ - Topic$/, "");
   });
   for (const { channel: _channel, ...song } of fresh) known.set(song.id, { ...song, by: known.get(song.id)?.by ?? song.by });
   const count = {}, names = new Set();

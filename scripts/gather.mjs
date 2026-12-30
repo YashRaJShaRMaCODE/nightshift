@@ -20,25 +20,32 @@ const CHANNELS = {
   calm: ["UCjzHeG1KWoonmf9d5KBvSiw", "UCyOfqgtsQaM3S-VZnsYnHjQ", "UC34DbNyD_0t8tnOc5V38Big"],
 };
 const RADIO = {
-  hindi: ["tag=bollywood", "tag=hindi"], old: ["name=retro bollywood", "name=old hindi", "tag=oldies&countrycode=IN"], ghazal: ["tag=ghazal", "tag=sufi", "name=qawwali"],
-  punjabi: ["tag=punjabi"], south: ["tag=tamil", "tag=telugu", "tag=malayalam", "tag=kannada"], bengali: ["tag=bangla", "tag=bengali"], raga: ["name=carnatic", "name=hindustani", "tag=indian classical"],
-  bhakti: ["tag=bhajan", "tag=devotional&countrycode=IN", "name=gurbani"], lofi: ["tag=lofi", "tag=chillhop"], jazz: ["tag=jazz", "tag=blues"], electronic: ["tag=synthwave", "tag=deep house", "tag=drum and bass"],
+  hindi: ["tag=bollywood", "tag=hindi"], old: ["name=retro bollywood", "name=old hindi", "tag=oldies&countrycode=IN", "name=kishore kumar", "name=kishorekumar", "name=mohammed rafi", "name=rafi hit", "name=latamangeshkar", "name=hindi retro", "name=gaane purane", "name=vividh bharati", "name=hindi gold"], ghazal: ["tag=ghazal", "tag=sufi", "name=qawwali", "name=ghazal", "name=sufi soul", "name=air urdu"],
+  punjabi: ["tag=punjabi"], south: ["tag=tamil", "tag=telugu", "tag=malayalam", "tag=kannada"], bengali: ["tag=bangla", "tag=bengali", "name=bangla"], raga: ["name=carnatic", "name=hindustani", "tag=indian classical", "tag=carnatic", "name=ragam", "name=raaga", "name=veena"],
+  bhakti: ["name=bhajan", "name=bhakti", "tag=bhajan", "tag=devotional&countrycode=IN", "name=gurbani"], lofi: ["tag=lofi", "tag=chillhop"], jazz: ["tag=jazz", "tag=blues"], electronic: ["tag=synthwave", "tag=deep house", "tag=drum and bass"],
   live: ["tag=indie", "tag=alternative"], world: ["tag=world music", "tag=80s", "tag=rock", "tag=soul", "tag=reggae", "tag=k-pop", "tag=j-pop", "tag=latin", "tag=african"], calm: ["tag=ambient", "tag=classical", "tag=piano"],
 };
 const RECORDS = {
   raga: ["subject:(sitar OR raga OR sarod OR tabla OR hindustani OR carnatic)"], lofi: ["subject:(lofi OR lo-fi OR chillhop)"], jazz: ["subject:jazz"], electronic: ["subject:(idm OR techno OR downtempo)"],
   world: ["subject:(folk OR afrobeat OR dub)"], calm: ["subject:(ambient OR piano)"], live: ["subject:(indie OR postrock)"],
 };
-const PER = { songs: 600, stations: 26, records: 45 };
+const PER = { songs: 2200, stations: 26, records: 45 };
 
 // A label that starts with only a singer has the song after it.
 const SINGERS = /^(?:best of )?(?:arijit singh|lata mangeshkar|kishore kumar|asha bhosle|mohd\.? rafi|mohammed rafi|jagjit singh|alka yagnik|kumar sanu|udit narayan|sonu nigam|shreya ghoshal|kk|atif aslam|rahat fateh ali khan|nusrat fateh ali khan|mukesh|a\.? ?r\.? rahman|sunidhi chauhan|neha kakkar|jubin nautiyal|armaan malik)$/i;
 export function clean(title) {
+  if (!/\s/.test(title.trim())) title = title.replace(/_+/g, " ").replace(/\s+Lyrical Video.*/i, "");
   let name = title.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;|&gt;/g, "");
-  name = name.split(/\s*(?:\||\/\/|｜)\s*/).find((part) => part.replace(/[^\p{L}\p{N}]/gu, "").length > 2 && !SINGERS.test(part)) ?? name;
-  name = name.replace(/[([][^)\]]*(?:official|video|lyric|audio|full song|4k|hd|remaster|visuali[sz]er)[^)\]]*[)\]]/gi, "").replace(/#\w+/g, "").replace(/\b(?:official|full|lyrical|music)\s+(?:video|song|audio)\b:?/gi, "").replace(/^\s*(?:lyrical|song|audio)\s*:/i, "");
+  name = name.split(/\s*(?:\||\/\/|｜|\s:\s)\s*/).find((part) => part.replace(/[^\p{L}\p{N}]/gu, "").length > 2 && !SINGERS.test(part)) ?? name;
+  name = name.replace(/[([][^)\]]*(?:official|video|lyric|audio|full song|4k|hd|remaster|visuali[sz]er)[^)\]]*[)\]]/gi, "").replace(/#\w+|\{[^}]*\}/g, "").replace(/\b(?:full |latest |new )*(?:4k|8k|hd|uhd|1080p)\b(?:\s+(?:video|song|audio)s?)*/gi, "").replace(/\s[-–]\s*(?:lyrical|full|official|video|audio|with lyrics|lyrics?|song|unplugged version)\b[^-–]*$/gi, "").replace(/\b(?:official|full|lyrical|music)\s+(?:video|song|audio)\b:?/gi, "").replace(/^\s*(?:lyrical|song|audio)\s*:/i, "");
+  // "Song - Film - Singer - Actor" keeps the song; "Singer - Song" keeps both.
+  const parts = name.split(/\s+[-–]\s+/);
+  if (parts.length > 2) name = parts.slice(0, SINGERS.test(parts[0]) ? 2 : 1).join(" - ");
+  name = name.replace(/\s*\(\d{4}\)/g, "").replace(/(\S{3,})\s+songs?$/i, "$1");
   return name.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s+/g, " ").replace(/^[\s\-:,.]+|[\s\-:,]+$/g, "").slice(0, 90);
 }
+/** An hour of songs in one video: good to search for, wrong to be dealt among songs. */
+export const isLong = (title) => /jukebox|juke box|collection|non[- ]?stop|\btop \d+|\bhits\b|songs\b|best of|playlist|\bhours?\b|\bvol(?:ume)?\b|full album|mix tape|mixtape|live radio|24\/7|compilation|\blive stream/i.test(title);
 export const isMusic = (title) => !/trailer|teaser|full movie|movie scene|\bscene\b|interview|podcast|episode|\bepi?\b ?\d|behind the|making of|announcement|promo\b|reaction|#shorts|dialogue|comedy/i.test(title);
 
 export function feed(xml, mood) {
@@ -47,8 +54,8 @@ export function feed(xml, mood) {
   return [...xml.matchAll(/<entry>[\s\S]*?<\/entry>/g)].map(([entry]) => {
     const title = entry.match(/<title>([^<]*)/)?.[1] ?? "";
     // Singers and films are in the part of the name that is cut, so it is kept for searching.
-    const name = clean(title), also = [title.replace(/&amp;/g, "&").replace(name, ""), list === "Popular videos" || list === "Videos" ? "" : list].join(" ").replace(/https?:\S+|[^\p{L}\p{N}\p{M}]+/gu, " ").trim().slice(0, 160);
-    return { id: entry.match(/<yt:videoId>([\w-]{11})</)?.[1], title: name, ...(also && { also }), raw: title, by, mood, views: Number(entry.match(/views="(\d+)"/)?.[1] ?? 0) };
+    const name = clean(title), also = [title.replace(/&amp;/g, "&").replace(name, ""), list === "Popular videos" || list === "Videos" ? "" : list].join(" ").replace(/https?:\S+|[^\p{L}\p{N}\p{M}]+/gu, " ").trim().slice(0, 130);
+    return { id: entry.match(/<yt:videoId>([\w-]{11})</)?.[1], title: name, ...(also && { also }), ...(isLong(title) && { long: 1 }), raw: title, by, mood, views: Number(entry.match(/views="(\d+)"/)?.[1] ?? 0) };
   }).filter((song) => song.id && song.title.length > 1 && isMusic(song.raw)).map(({ raw: _raw, ...song }) => song);
 }
 
@@ -67,14 +74,14 @@ const PLAYLISTS = JSON.parse(await readFile(new URL("playlists.json", import.met
 const pairs = (book) => Object.entries(book).flatMap(([mood, list]) => list.map((item) => [mood, item]));
 
 async function songs(old) {
-  const feeds = pairs(CHANNELS).flatMap(([mood, id]) => ["UULP", "UULF"].map((kind) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${kind}${id.slice(2)}`, id])).concat(pairs(PLAYLISTS).map(([mood, id]) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${id}`, id]));
-  const fresh = (await pool(feeds, 10, async ([mood, url, id]) => {
+  const feeds = pairs(CHANNELS).flatMap(([mood, id]) => ["UULP", "UULF"].map((kind) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${kind}${id.slice(2)}`, id])).concat(pairs(PLAYLISTS).filter((_, n) => old.length < 5000 || n % 6 === Math.floor(Date.now() / 864e5) % 6).map(([mood, id]) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${id}`, id]));
+  const fresh = (await pool(feeds, 16, async ([mood, url, id]) => {
     // The popular list calls itself by another name, so the channel's own feed says who it is.
     const reply = await get(url);
     return reply.ok ? feed(await reply.text(), mood).map((song) => ({ ...song, channel: id })) : [];
   })).flat().filter(Boolean);
   const known = new Map(old.map((song) => [song.id, song]));
-  const candidates = fresh.filter((song) => !known.has(song.id));
+  const candidates = [...new Map(fresh.filter((song) => !known.has(song.id)).map((song) => [song.id, song])).values()];
   const again = old.filter((_, n) => n % 7 === new Date().getUTCDay()); // every song is checked again once a week
   const gone = new Set();
   await pool([...candidates, ...again], 16, async (song) => {
@@ -84,7 +91,13 @@ async function songs(old) {
     if (reply.ok && !label.title) gone.add(song.id);
     if (label.author_name) song.by = clean(label.author_name).replace(/ - Topic$/, "");
   });
-  for (const { channel: _channel, ...song } of fresh) known.set(song.id, { ...song, by: known.get(song.id)?.by ?? song.by });
+  const labels = new Map(candidates.map((song) => [song.id, song.by]));
+  for (const { channel: _channel, ...song } of fresh) {
+    const was = known.get(song.id), also = (was?.also ?? "").length > (song.also ?? "").length ? was.also : song.also;
+    // "New Hindi" is only where a song goes when nothing says more about it.
+    const kind = song.mood !== "hindi" ? song.mood : was && was.mood !== "hindi" ? was.mood : /\b19[4-8]\d\b/.test(also ?? "") ? "old" : "hindi";
+    known.set(song.id, { ...song, mood: kind, by: was?.by ?? labels.get(song.id) ?? song.by, ...(also && { also }) });
+  }
   const count = {}, names = new Set();
   const twice = ({ title, by }) => names.has(`${title}${by}`.toLowerCase()) || !names.add(`${title}${by}`.toLowerCase());
   return [...known.values()].filter((song) => !gone.has(song.id)).sort((a, b) => b.views - a.views).filter((song) => !twice(song) && (count[song.mood] = (count[song.mood] ?? 0) + 1) <= PER.songs);
@@ -94,13 +107,14 @@ async function stations() {
   const seen = new Set();
   const found = (await pool(pairs(RADIO), 5, async ([mood, query]) => {
     const rows = await (await get(`https://de1.api.radio-browser.info/json/stations/search?${query.replaceAll(" ", "%20")}&is_https=true&hidebroken=true&order=votes&reverse=true&limit=30`)).json();
-    return rows.map((row) => ({ id: row.stationuuid, name: row.name.replace(/\s+/g, " ").replace(/^[\s\-_.*!]+/, "").trim().slice(0, 40), url: row.url_resolved || row.url, place: row.country.replace(/^The | Of Great.*/g, "").replace("United States Of America", "United States"), mood }));
-  })).flat().filter((s) => s && s.name && /^https:/.test(s.url) && !/\.m3u8|\.pls|token=/.test(s.url) && !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()));
+    return rows.map((row) => ({ id: row.stationuuid, name: row.name.replace(/\s+/g, " ").replace(/^[\s\-_.*!]+/, "").trim().slice(0, 40), url: (row.url_resolved || row.url).replace(/^https:\/\/stream-?\d*\.zeno\.fm\/(\w+).*/, "https://stream.zeno.fm/$1"), place: row.country.replace(/^The | Of Great.*/g, "").replace("United States Of America", "United States"), mood }));
+  })).flat().sort((a, b) => (a?.mood === "hindi") - (b?.mood === "hindi")) // the broad "hindi" tag gets what the closer moods leave
+    .filter((s) => s && s.name && !/quran|reading of|recitation/i.test(s.name) && /^https:/.test(s.url) && !/\.m3u8|\.pls|token=/.test(s.url) && !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()));
   const alive = await pool(found, 24, async (station) => {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), 9000);
+    const timer = setTimeout(() => stop.abort(), 10000);
     try {
-      const reply = await fetch(station.url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: stop.signal });
+      const reply = await fetch(station.url, { ...AGENT, signal: stop.signal });
       if (!reply.ok || !/audio|ogg/.test(reply.headers.get("content-type") ?? "")) return null;
       const { value } = await reply.body.getReader().read();
       return value?.length ? station : null;

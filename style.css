@@ -30,7 +30,7 @@ header p { flex: 1; }
 main { grid-column: 1 / -1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; position: relative; }
 main:has(#sheet:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 36rem); }
 #scene { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-#room-view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#room-view { touch-action: none; cursor: grab; position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #spots a { position: absolute; left: 0; top: 0; background: var(--cream); color: var(--ink); font-weight: 600; text-decoration: none; padding: .3rem .8rem; border-radius: .4rem; box-shadow: 0 3px 0 #0006; }
 #spots a:hover { background: var(--amber); }
 #spots a:focus-visible { outline-color: var(--amber); }
@@ -55,6 +55,10 @@ main:has(#sheet:not([hidden])) #spots, main:has(#sheet:not([hidden])) #tonight, 
 .chips button[aria-pressed="true"] { background: var(--bottle); color: var(--cream); }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
 .head + p { color: var(--soft); }
+.voices { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: max-content; gap: .5rem; overflow-x: auto; padding: .6rem .25rem .9rem; margin: 0 -.25rem; scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }
+.voices button { color: var(--cream); font: 700 1.25rem/1 var(--name); padding: .85rem 1.1rem; border-radius: .4rem; min-height: 2.75rem; }
+.voices button:hover { text-decoration: underline; text-underline-offset: .2em; }
+#rows > h3 { margin-top: 1.5rem; }
 .plain { display: inline-block; padding: .6rem 0; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; text-align: left; }
 .shelf { display: grid; grid-auto-flow: column; grid-auto-columns: 10.5rem; gap: .9rem; overflow-x: auto; scroll-snap-type: x proximity; padding: .6rem .25rem .9rem; margin: 0 -.25rem; scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem .9rem; padding: .6rem 0; }

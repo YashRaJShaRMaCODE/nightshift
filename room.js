@@ -7,7 +7,7 @@ const VIEWS = {
   room: [[5.1, 3.7, 7.6], [0, 1.22, -0.7]], radio: [[-1.55, 1.45, 0.75], [-2.0, 1.0, -1.75]], library: [[-0.35, 2.05, 0.35], [-0.76, 0.84, -1.72]],
   window: [[1.2, 1.85, 2.5], [1.72, 1.75, -2.3]], diary: [[1.75, 2.0, 0.35], [1.7, 0.75, -1.45]], stamps: [[-0.75, 2.2, 1.5], [-0.95, 2.18, -2.3]],
 };
-const SPOTS = { radio: [-2.02, 1.42, -1.7], library: [-0.72, 1.32, -1.7], stamps: [-0.95, 2.78, -2.15], window: [1.72, 2.86, -2.15], diary: [1.45, 0.98, -1.2] };
+const SPOTS = { radio: [-2.02, 1.42, -1.7], library: [-0.62, 1.2, -1.5], stamps: [-0.95, 2.78, -2.15], window: [1.72, 2.86, -2.15], diary: [1.45, 0.98, -1.2] };
 
 const paint = (w, h, draw) => {
   const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
@@ -38,7 +38,7 @@ const grain = (base, dark, turns = 1) => {
 };
 
 export function createRoom(canvas, spots, { pick, calm }) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "low-power" });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true;
@@ -116,6 +116,49 @@ export function createRoom(canvas, spots, { pick, calm }) {
   });
   put(scene, new T.BoxGeometry(3.3, 0.03, 2.2), mat(0xffffff, { map: rug, roughness: 1 }), [0.1, 0.015, 0.75], { flat: true });
 
+  [[[6.8, 0.045, 0.04], [0.2, 0.93, -2.29]], [[0.04, 0.045, 5.3], [-3.09, 0.93, 0.4]]].forEach(([size, spot]) => box(scene, size, teak, spot));
+
+  // Armchair
+  const chair = new T.Group();
+  chair.position.set(-2.05, 0, 1.95);
+  chair.rotation.y = 2.05;
+  scene.add(chair);
+  const wool = mat(0xc08a35, { roughness: 1 }), woolLow = mat(0xa87427, { roughness: 1 });
+  box(chair, [0.86, 0.2, 0.8], woolLow, [0, 0.3, 0]);
+  box(chair, [0.62, 0.15, 0.68], wool, [0, 0.45, 0.05]);
+  box(chair, [0.82, 0.72, 0.18], wool, [0, 0.72, -0.34], { turn: [-0.16, 0, 0] });
+  [-0.39, 0.39].forEach((x) => box(chair, [0.15, 0.4, 0.8], woolLow, [x, 0.46, 0]));
+  [[-0.34, 0.32], [0.34, 0.32], [-0.34, -0.32], [0.34, -0.32]].forEach(([x, z]) => tube(chair, 0.025, 0.016, 0.22, dark, [x, 0.11, z]));
+  box(chair, [0.34, 0.34, 0.1], brick, [0.08, 0.66, -0.16], { turn: [-0.3, 0, 0.18] });
+
+  // Fairy lights along the wall
+  const bulbs = 26, spots3 = new Float32Array(bulbs * 3), wire = [];
+  for (let i = 0; i < bulbs; i++) {
+    const x = -3.05 + i * 0.245, y = 3.24 - Math.abs(Math.sin((i / 6.5) * Math.PI)) * 0.2;
+    spots3.set([x, y - 0.03, -2.22], i * 3);
+    if (i) wire.push(...spots3.slice(i * 3 - 3, i * 3), x, y - 0.03, -2.22);
+  }
+  const soften = paint(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "#fff");
+    g.addColorStop(0.2, "#ffe2a0");
+    g.addColorStop(0.34, "#ffb04d90");
+    g.addColorStop(0.62, "#ff9a3c30");
+    g.addColorStop(1, "#ff9a3c00");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+  });
+  const halo = (positions, size, opacity) => {
+    const points = new T.Points(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(positions, 3)), new T.PointsMaterial({ map: soften, size, opacity, transparent: true, depthWrite: false, blending: 2, toneMapped: false }));
+    scene.add(points);
+    return points;
+  };
+  const fairy = halo(spots3, 0.4, 0.95);
+  const spill = halo(spots3, 1.1, 0.3);
+  const lampGlow = halo(Float32Array.of(2.28, 1.23, -1.5), 2.6, 0.55);
+  const dust = halo(Float32Array.from({ length: 105 }, (_, i) => (i % 3 === 0 ? Math.random() * 4.6 - 2 : i % 3 === 1 ? 0.5 + Math.random() * 2.2 : Math.random() * 3 - 1.8)), 0.035, 0.35);
+  scene.add(new T.LineSegments(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(new Float32Array(wire), 3)), new T.LineBasicMaterial({ color: 0x1a120c })));
+
   // Sideboard
   box(scene, [3.0, 0.52, 0.72], walnut, [-1.25, 0.48, -1.85]);
   [-2.25, -1.25, -0.25].forEach((x) => {
@@ -184,6 +227,20 @@ export function createRoom(canvas, spots, { pick, calm }) {
     c.fill();
   });
   put(platter, new T.CircleGeometry(0.268, 64), mat(0xffffff, { map: grooves, roughness: 0.35 }), [0, 0.009, 0], { turn: [-Math.PI / 2, 0, 0], flat: true });
+  // The sleeve of what is playing stands beside the deck, and its picture is on the label.
+  const coverArt = document.createElement("canvas");
+  coverArt.width = coverArt.height = 256;
+  const coverMap = new T.CanvasTexture(coverArt);
+  coverMap.colorSpace = T.SRGBColorSpace;
+  const sleeve = new T.Group();
+  sleeve.position.set(-0.02, 0.97, -2.12);
+  sleeve.rotation.x = -0.2;
+  sleeve.userData.pick = "library";
+  sleeve.visible = false;
+  scene.add(sleeve);
+  put(sleeve, new T.BoxGeometry(0.44, 0.44, 0.012), [cream, cream, cream, cream, mat(0xffffff, { map: coverMap, roughness: 0.6 }), cream], [0, 0, 0]);
+  const label = put(platter, new T.CircleGeometry(0.095, 40), mat(0xffffff, { map: coverMap, roughness: 0.6 }), [0, 0.0105, 0], { turn: [-Math.PI / 2, 0, 0], flat: true });
+  label.visible = false;
   const arm = new T.Group();
   arm.position.set(0.32, 0.2, -0.2);
   deck.add(arm);
@@ -244,9 +301,18 @@ export function createRoom(canvas, spots, { pick, calm }) {
   skyArt.height = 560;
   const skyMap = new T.CanvasTexture(skyArt);
   skyMap.colorSpace = T.SRGBColorSpace;
-  const outside = new T.Mesh(new T.PlaneGeometry(3.9, 3.15), new T.MeshBasicMaterial({ map: skyMap, toneMapped: false }));
+  const outside = new T.Mesh(new T.PlaneGeometry(6.2, 5), new T.MeshBasicMaterial({ map: skyMap, toneMapped: false }));
   outside.position.set(-0.45, -0.32, -1.6);
   view.add(outside);
+  // Whatever is outside is drawn only where the window opening is.
+  const opening = new T.Mesh(new T.PlaneGeometry(hole.w, hole.h), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: 519, stencilZPass: 7681 }));
+  opening.renderOrder = -2;
+  view.add(opening);
+  const beyond = (thing) => {
+    Object.assign(thing.material, { stencilWrite: true, stencilRef: 1, stencilFunc: 514 });
+    thing.renderOrder = Math.max(thing.renderOrder, -1);
+  };
+  beyond(outside);
   const frame = (w, h, x, y) => box(view, [w, h, 0.12], cream, [x, y, 0.08]);
   frame(hole.w + 0.16, 0.09, 0, hole.h / 2);
   frame(hole.w + 0.16, 0.09, 0, -hole.h / 2);
@@ -277,6 +343,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
   train.position.set(-0.45, -0.62, -1.5);
   coaches.offset.x = -1;
   view.add(train);
+  [rain, bugs, train].forEach(beyond);
   [-1, 1].forEach((side) => {
     for (let i = 0; i < 5; i++) tube(view, 0.05, 0.06, hole.h + 0.35, brick, [side * (hole.w / 2 + 0.28 - i * 0.075), -0.02, 0.2 + (i % 2) * 0.03]);
   });
@@ -390,6 +457,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
   let bands = () => null;
   const eye = new T.Vector3(...VIEWS.room[0]), aim = new T.Vector3(...VIEWS.room[1]), wantEye = eye.clone(), wantAim = aim.clone();
   const lean = new T.Vector2();
+  const look = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, z: 1 }; // wanted turn, then the turn shown
   let spin = 0, last = 0, awake = 0, purr = 0, slow = 0, sharp = Math.min(devicePixelRatio, 1.75);
 
   function sky(name) {
@@ -462,6 +530,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
     wantAim.set(...to);
     // Step back on narrow screens until the whole subject fits.
     const back = Math.max(1, (now.view === "room" ? 1.36 : 1.05) / camera.aspect);
+    Object.assign(look, { yaw: 0, pitch: 0, zoom: 1 });
     wantEye.set(...from).sub(wantAim).multiplyScalar(back ** 0.92).add(wantAim);
     wake();
   }
@@ -475,7 +544,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
   }
   const busy = () => !calm && (now.playing || now.rain || now.fan || now.crickets || now.train || purr > 0);
 
-  const at = new T.Vector3();
+  const at = new T.Vector3(), side = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
   function tick(time) {
     const step = Math.min(0.05, (time - last) / 1000 || 0.016);
     // A weak graphics chip gets fewer pixels, not fewer frames.
@@ -490,7 +559,12 @@ export function createRoom(canvas, spots, { pick, calm }) {
     const ease = calm ? 1 : 1 - Math.exp(-step * 4.2);
     eye.lerp(wantEye, ease);
     aim.lerp(wantAim, ease);
-    camera.position.copy(eye);
+    look.x += (look.yaw - look.x) * ease * 1.6;
+    look.y += (look.pitch - look.y) * ease * 1.6;
+    look.z += (look.zoom - look.z) * ease * 1.6;
+    at.copy(eye).sub(aim).multiplyScalar(look.z).applyAxisAngle(UP, look.x);
+    at.applyAxisAngle(side.set(at.z, 0, -at.x).normalize(), -look.y);
+    camera.position.copy(aim).add(at);
     if (!calm) {
       const far = eye.distanceTo(aim) * 0.05;
       camera.position.x += lean.x * far;
@@ -507,6 +581,10 @@ export function createRoom(canvas, spots, { pick, calm }) {
     if (!calm) {
       const heard = bands();
       cones.forEach((cone, i) => (cone.position.z = 0.19 + (heard ? heard[i % 2] * 0.035 : 0)));
+      fairy.material.opacity = 0.75 + Math.sin(time / 1300) * 0.1 + (heard ? heard[0] * 0.5 : 0);
+      spill.material.opacity = 0.3 + (heard ? heard[0] * 0.3 : 0);
+      fairy.material.size = 0.4 + (heard ? heard[0] * 0.16 : 0);
+      dust.position.set(Math.sin(time / 7000) * 0.25, Math.sin(time / 5200) * 0.12, Math.cos(time / 8000) * 0.2);
       blades.rotation.z -= now.fan * step * 22;
       rain.visible = now.rain > 0;
       if (rain.visible) {
@@ -536,10 +614,15 @@ export function createRoom(canvas, spots, { pick, calm }) {
 
     renderer.render(scene, camera);
     if (now.view === "room") {
-      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const w = canvas.clientWidth, h = canvas.clientHeight, placed = [];
       for (const [name, spot] of Object.entries(SPOTS)) {
         at.set(...spot).project(camera);
-        spots[name].style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -100%)`;
+        const x = ((at.x + 1) / 2) * w, wide = spots[name].offsetWidth, tall = spots[name].offsetHeight;
+        let y = ((1 - at.y) / 2) * h;
+        // A label that would cover another moves above or below it.
+        for (const o of placed) if (Math.abs(o.x - x) < (o.wide + wide) / 2 + 4 && Math.abs(o.y - y) < tall + 4) y = o.y + (y < o.y ? -1 : 1) * (tall + 4);
+        placed.push({ x, y, wide });
+        spots[name].style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       }
     }
     if (!document.hidden && (time < awake || busy())) requestAnimationFrame(tick);
@@ -553,14 +636,51 @@ export function createRoom(canvas, spots, { pick, calm }) {
     ray.setFromCamera(spot, camera);
     for (let thing = ray.intersectObjects(scene.children, true)[0]?.object; thing; thing = thing.parent) if (thing.userData.pick) return thing.userData.pick;
   };
+  let drag = null, moved = 0;
+  const fingers = new Map();
+  canvas.addEventListener("pointerdown", (event) => {
+    fingers.set(event.pointerId, [event.clientX, event.clientY]);
+    drag = [event.clientX, event.clientY];
+    moved = 0;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  const turnBy = (x, y) => {
+    const loose = now.view === "room" ? 1 : 0.45;
+    look.yaw = Math.min(0.55 * loose, Math.max(-0.55 * loose, look.yaw - x * 0.0045));
+    look.pitch = Math.min(0.42 * loose, Math.max(-0.2 * loose, look.pitch + y * 0.0035));
+  };
+  const near = (by) => (look.zoom = Math.min(1.12, Math.max(0.5, look.zoom * by)));
+  const gap = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  };
+  canvas.addEventListener("pointermove", (event) => {
+    if (!fingers.has(event.pointerId)) return;
+    const before = fingers.size === 2 ? gap() : 0;
+    fingers.set(event.pointerId, [event.clientX, event.clientY]);
+    if (before) near(before / gap());
+    else turnBy(event.clientX - drag[0], event.clientY - drag[1]);
+    moved += Math.abs(event.clientX - drag[0]) + Math.abs(event.clientY - drag[1]) + (before ? 9 : 0);
+    drag = [event.clientX, event.clientY];
+  });
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, (event) => {
+    fingers.delete(event.pointerId);
+    drag = [...fingers.values()][0] ?? null;
+  });
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    near(Math.exp(event.deltaY * 0.0012));
+    wake();
+  }, { passive: false });
   canvas.addEventListener("click", (event) => {
+    if (moved > 8) return;
     const name = under(event);
     if (name === "cat") purr = 3;
     if (name) pick(name);
     wake();
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse") canvas.style.cursor = under(event) ? "pointer" : "";
+    if (event.pointerType === "mouse") canvas.style.cursor = drag ? "grabbing" : under(event) ? "pointer" : "";
     const area = canvas.getBoundingClientRect();
     lean.set((event.clientX - area.left) / area.width - 0.5, (event.clientY - area.top) / area.height - 0.5);
     wake();
@@ -577,9 +697,37 @@ export function createRoom(canvas, spots, { pick, calm }) {
       if ("lamp" in next) {
         lamp.intensity = next.lamp ? 7 : 0;
         corner.intensity = next.lamp ? 5 : 1.2;
+        lampGlow.visible = next.lamp;
         shade.emissiveIntensity = next.lamp ? 0.9 : 0.02;
       }
       wake();
+    },
+    paint(name) {
+      wall.color.set({ green: 0x2f5a52, indigo: 0x4f6a9c, ochre: 0xb98238, plum: 0x7a3a2c }[name]);
+      wake();
+    },
+    sleeve(url, title) {
+      const c = coverArt.getContext("2d");
+      const done = () => {
+        coverMap.needsUpdate = true;
+        sleeve.visible = label.visible = true;
+        wake(true);
+      };
+      c.fillStyle = inks[title.length % 6];
+      c.fillRect(0, 0, 256, 256);
+      c.fillStyle = title.length % 6 === 3 ? "#2a1710" : "#f4ead2";
+      c.font = "700 40px Oleo, serif";
+      title.split(" ").slice(0, 5).forEach((word, i) => c.fillText(word.slice(0, 11), 20, 56 + i * 44));
+      done();
+      if (!url) return;
+      const picture = new Image();
+      picture.crossOrigin = "anonymous";
+      picture.onload = () => {
+        const cut = Math.min(picture.width, picture.height);
+        c.drawImage(picture, (picture.width - cut) / 2, (picture.height - cut) / 2, cut, cut, 0, 0, 256, 256);
+        done();
+      };
+      picture.src = url;
     },
     stamps(count) {
       slots.forEach((slot, i) => slot.material.color.copy(i < count ? slot.userData.ink : new T.Color(0x9c744a)));

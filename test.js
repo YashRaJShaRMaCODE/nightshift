@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dice, hour, item, key, listen, MOODS, pack, page, place, search, sendable, suggest, unpack, youtube } from "./lib.js";
+import { byVoice, correct, dice, hour, item, key, listen, MOODS, pack, page, place, roman, search, sendable, suggest, unpack, youtube } from "./lib.js";
 import { readFileSync } from "node:fs";
-import { clean, feed, isMusic } from "./scripts/gather.mjs";
+import { clean, feed, isLong, isMusic } from "./scripts/gather.mjs";
 import { STATIONS } from "./stations.js";
 
 test("the needle finds every station and static between them", () => {
@@ -52,10 +52,22 @@ test("search needs every word and ignores accents", () => {
   assert.equal(search([{ title: "Radio Universitaria" }], "sitar").length, 0);
   for (const singer of ["kishore", "lata", "jagjit", "arijit", "sitar"]) assert.ok(search(songs, singer).length >= 5, singer);
 });
+test("a misspelt or Hindi search still finds the singer", () => {
+  assert.equal(roman("किशोर"), "kishor");
+  assert.equal(roman("लता"), "lata");
+  for (const [asked, name] of [["kishor kumar", "kishor"], ["arjit singh", "arijit"], ["jagjeet", "jagjit"], ["किशोर कुमार", "kishor"], ["अरिजीत सिंह", "arijit"], ["जगजीत", "jagjit"], ["mangeskar", "mangeshkar"]]) {
+    const words = correct(songs, asked);
+    assert.ok(words.includes(name), `${asked} became ${words}`);
+    assert.ok(search(songs, words).length >= 5, words);
+  }
+  assert.match(search(songs, correct(songs, "lag ja gale"))[0].title, /^lag ja+ gale/i);
+  assert.ok(byVoice(songs, "Kishore Kumar").length >= 20);
+});
 test("suggestions follow taste, skip what was heard, and hold still for a seed", () => {
   const ask = { heard: { ghazal: 9 }, sky: "day", seed: "a" };
   const first = suggest(songs, ask);
   assert.equal(first.length, 12);
+  assert.ok(first.every((s) => !s.long));
   assert.ok(first.filter((s) => s.mood === "ghazal").length >= 4);
   assert.deepEqual(first, suggest(songs, ask));
   const next = suggest(songs, { ...ask, recent: first.map(key) });
@@ -66,6 +78,9 @@ test("titles are cleaned and trailers left out", () => {
   assert.equal(clean("Tum Hi Ho (Official Video) | Aashiqui 2 | T-Series"), "Tum Hi Ho");
   assert.equal(clean("Tom &amp; Jerry 🎵"), "Tom & Jerry");
   assert.equal(clean("Arijit Singh | Muskurane (Full Song) | CityLights"), "Muskurane");
+  assert.equal(clean("Sun Saathiya 8K Video | ABCD 2"), "Sun Saathiya");
+  assert.equal(clean("Kalank Title Track - Lyrical"), "Kalank Title Track");
+  assert.ok(isLong("Best of Lata Mangeshkar - Vol 1") && !isLong("Lag Ja Gale"));
   assert.equal(isMusic("Big Film Trailer"), false);
   const xml = '<title>Videos</title><author><name>Label</name></author><entry><yt:videoId>jfKfPfyJRdk</yt:videoId><title>One | Singer | Film</title><media:statistics views="7"/></entry><entry><yt:videoId>jfKfPfyJRdl</yt:videoId><title>Two Teaser</title></entry>';
   assert.deepEqual(feed(xml, "lofi"), [{ id: "jfKfPfyJRdk", title: "One", also: "Singer Film", by: "Label", mood: "lofi", views: 7 }]);

@@ -1,4 +1,4 @@
-import { hour, item, key, listen, MOODS, pack, page, place, search, sendable, suggest, unpack, youtube } from "./lib.js";
+import { byVoice, correct, hour, item, key, listen, MOODS, pack, page, place, search, sendable, suggest, unpack, VOICES, youtube } from "./lib.js";
 import { level, SOUNDS } from "./noise.js";
 import { STATIONS } from "./stations.js";
 
@@ -31,6 +31,7 @@ const tidy = (raw) => ({
   shut: list(raw?.shut, (id) => (/^[\w-]{11}$/.test(id) ? id : null), 500), // songs YouTube will not play here
   volume: within(raw?.volume, 0, 100, 70),
   needle: within(raw?.needle, 0, 100, place(0, 16)),
+  paint: ["green", "indigo", "ochre", "plum"].includes(raw?.paint) ? raw.paint : "green",
   sky: ["late", "dawn", "day", "dusk", "night"].includes(raw?.sky) ? raw.sky : "",
 });
 let kept;
@@ -92,6 +93,8 @@ function mix() {
   deck.volume = loud;
   youtubePlayer?.setVolume?.(kept.volume * quiet);
   const live = current?.kind === "station" && ["waiting", "playing", "lost"].includes(state);
+  // While YouTube gets ready, the needle is already in the groove.
+  level("crackle", current?.kind === "song" && state === "waiting" ? loud * 0.9 : 0);
   level("static", live ? loud * 0.2 * (state === "playing" ? 1 - clear : 1) : 0);
 }
 function become(next) {
@@ -149,6 +152,7 @@ function play(it, among = [it]) {
     start(deck, `https://archive.org/download/${it.id}/${it.file.split("/").map(encodeURIComponent).join("/")}`);
   }
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: it.title, artist: it.by ?? "Nightshift", artwork: [{ src: art(it) ?? "icon.svg" }] });
+  room?.sleeve(art(it), it.title);
   document.querySelectorAll("[data-key]").forEach((node) => node.classList.toggle("here", node.dataset.key === key(it)));
 }
 function start(sound, url) {
@@ -267,9 +271,15 @@ function step(by) {
   if (it) return play(it, queue);
   if (by < 0) return play(current, queue);
   // The list ran out: carry on with something that fits.
-  const more = suggest(library.songs, { heard: { ...moodCounts(), ...(current.mood && { [current.mood]: 20 }) }, recent: kept.recent.map(key), sky: skyNow(), seed: Date.now(), most: 12 });
+  const more = follow(12);
   if (more.length) play(more[0], more);
   else become("off");
+}
+/** What goes well after this: the same voice first, then the same kind of music. */
+function follow(most) {
+  const voice = VOICES.find((v) => byVoice([current], v).length), done = kept.recent.map(key);
+  const same = voice ? suggest(byVoice(library.songs, voice).map((s) => ({ ...s, mood: s.id, by: s.id })), { recent: done, sky: skyNow(), seed: Date.now(), most: most / 2 }).map((s) => library.songs.find((o) => o.id === s.id)) : [];
+  return [...same, ... suggest(library.songs, { heard: { ...moodCounts(), ...(current.mood && { [current.mood]: 20 }) }, recent: kept.recent.map(key), sky: skyNow(), seed: Date.now(), most: most * 2 }).filter((s) => !same.includes(s))].slice(0, most);
 }
 const next = () => step(1);
 function tonight() {
@@ -429,13 +439,18 @@ function row(it, among) {
   return li;
 }
 function card(it, among) {
-  const b = mark(button(null, () => (it.kind === "record" ? open(it) : play(it, among)), { className: "card" }), it), picture = art(it);
+  const b = mark(button(null, () => (it.kind === "record" ? open(it) : it.kind === "song" && among.found ? alone(it) : play(it, among)), { className: "card" }), it), picture = art(it);
   const face = el("span", picture ? null : it.title, { className: picture ? "art" : `art wave i${[...it.title].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 5}` });
   if (picture) face.append(el("img", null, { src: picture, alt: "", loading: "lazy", decoding: "async" }));
   if (!picture) face.setAttribute("aria-hidden", "true");
   b.append(face, el("b", it.title), el("small", from(it)));
   return b;
 }
+/** From a search or a single pick, carry on with what goes well instead of the next search result. */
+const alone = (it) => {
+  play(it, [it]);
+  if (it.kind === "song" && !it.list) queue = [it, ...follow(14)];
+};
 function group(title, items, { note, more, wall } = {}) {
   if (!items.length) return [];
   const head = el("div", null, { className: "head" });
@@ -448,7 +463,7 @@ function group(title, items, { note, more, wall } = {}) {
 let mood = "";
 let deal = new Date().toDateString();
 function shelves() {
-  chips($("moods"), [["", "Everything"], ["kept", "Kept"], ...Object.entries(MOODS)], mood, (value) => {
+  chips($("moods"), [["", "Everything"], ["next", "Up next"], ["kept", "Kept"], ...Object.entries(MOODS)], mood, (value) => {
     mood = value;
     rows();
   });
@@ -459,9 +474,14 @@ const shuffled = (items, most) => suggest(items, { sky: "day", seed: deal + mood
 function rows() {
   const box = $("rows"), taste = moodCounts(), sky = skyNow();
   if (mood === "kept") return box.replaceChildren(...shelf());
+  if (mood === "next") {
+    const coming = el("ul", null, { className: "list" });
+    coming.append(...queue.slice(at + 1, at + 40).map((it) => row(it, queue)));
+    return box.replaceChildren(el("h3", current ? `After ${current.title}` : "Nothing is lined up"), queue.length > at + 1 ? coming : el("p", current ? "When this ends, something that goes with it will follow." : "Play something, and what follows shows here."));
+  }
   if (mood) {
     let most = 24;
-    const songs = library.songs.filter((s) => s.mood === mood).sort((a, b) => b.views - a.views), wall = el("div", null, { className: "wall" });
+    const all = library.songs.filter((s) => s.mood === mood), songs = all.filter((s) => !s.long), wall = el("div", null, { className: "wall" });
     const more = button("Show more", () => {
       most += 24;
       fill();
@@ -471,13 +491,10 @@ function rows() {
       more.hidden = most >= songs.length;
     };
     fill();
-    const played = button("Play them mixed", () => {
-      const all = [...songs].sort(() => Math.random() - 0.5);
-      play(all[0], all);
-    }, { className: "plain" });
+    const played = button("Play them mixed", () => mixed(songs), { className: "plain" });
     const head = el("div", null, { className: "head" });
     head.append(el("h3", "Most loved"), played);
-    return box.replaceChildren(head, wall, more, ...group("On the radio", library.stations.filter((s) => s.mood === mood)), ...group("Free records, from start to end", library.records.filter((r) => r.mood === mood)));
+    return box.replaceChildren(head, wall, more, ...group("Long plays, an hour or more", all.filter((s) => s.long).slice(0, 24)), ...group("On the radio", library.stations.filter((s) => s.mood === mood)), ...group("Free records, from start to end", library.records.filter((r) => r.mood === mood)));
   }
   const best = Object.entries(taste).sort((a, b) => b[1] - a[1])[0]?.[0];
   const order = Object.keys(MOODS).map((m, n) => [m, (taste[m] ?? 0) * 2 - n / 20]).sort((a, b) => b[1] - a[1]).map(([m]) => m);
@@ -489,11 +506,12 @@ function rows() {
         rows();
       }, { className: "plain" }),
     }),
+    ...singers(),
     ...group("Played lately", kept.recent.slice(0, 14)),
     ...group("Tune in", suggest(library.stations.map((s) => ({ ...s, by: s.title })), { heard: taste, sky, seed: deal, most: 12 }).map((s) => library.stations.find((o) => o.id === s.id))),
     ...group("A whole record", shuffled(library.records, 12), { note: "Given away free by the people who made them." }),
     ...order.flatMap((m) => {
-      const top = library.songs.filter((s) => s.mood === m);
+      const top = library.songs.filter((s) => s.mood === m && !s.long);
       return group(MOODS[m], suggest(top.map((s) => ({ ...s, mood: s.id })), { seed: deal + m, sky, most: 12 }).map((s) => top.find((o) => o.id === s.id)), {
         more: button("See all", () => {
           mood = m;
@@ -503,6 +521,28 @@ function rows() {
       });
     }),
   );
+}
+const mixed = (songs) => {
+  const all = songs.map((s) => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(([, s]) => s);
+  if (all.length) play(all[0], all);
+};
+function singers() {
+  const box = el("div", null, { className: "voices" });
+  box.append(...VOICES.map((voice, n) => button(voice, () => singer(voice), { className: `i${n % 5}` })));
+  return [el("h3", "By voice"), box];
+}
+function singer(voice) {
+  const songs = byVoice(library.songs, voice), wall = el("div", null, { className: "wall" }), head = el("div", null, { className: "head" });
+  head.append(el("h3", voice), button("Back to records", rows, { className: "plain" }));
+  let most = 24;
+  const more = button("Show more", () => fill((most += 24)), { className: "solid" });
+  const fill = () => {
+    wall.replaceChildren(...songs.slice(0, most).map((s) => card(s, songs)));
+    more.hidden = most >= songs.length;
+  };
+  fill();
+  $("rows").replaceChildren(head, el("p", `${songs.length} songs`), button("Play them mixed", () => mixed(songs), { className: "solid" }), wall, more, ...group(`${voice} on the radio`, search(library.stations, voice)));
+  $("sheet").scrollTo(0, 0);
 }
 function shelf() {
   const form = el("form"), said = el("p", null, { role: "status" }), link = el("input", null, { id: "link", inputMode: "url", autocomplete: "off", placeholder: "https://youtu.be/" }), pair = el("div", null, { className: "pair" });
@@ -596,20 +636,28 @@ async function look(asked) {
     history.pushState(null, "", "#library");
     route();
   }
+  // Unknown words, or ones in Hindi letters, are matched to the nearest the library knows.
+  const typed = asked;
+  if (search(library.songs, asked, 3).length < 3 && !search(library.stations, asked, 1).length) asked = correct(library.songs, asked);
+  const voices = VOICES.filter((v) => search([{ title: v }], asked).length);
   const named = (items) => items.map((it) => ({ ...it, place: `${it.place ?? ""} ${MOODS[it.mood] ?? ""}`, was: it }));
   const pick = (items, most) => search(named(items), asked, most).map((hit) => hit.was);
-  const songs = pick([...library.songs, ...kept.likes.filter((l) => l.kind === "song" && !library.songs.some((s) => s.id === l.id))], 30), stations = pick(library.stations, 12), records = pick(library.records, 12);
+  const songs = pick([...library.songs, ...kept.likes.filter((l) => l.kind === "song" && !library.songs.some((s) => s.id === l.id))], 60), stations = pick(library.stations, 12), records = pick(library.records, 12);
+  songs.found = true;
   const show = (far, busy) => {
-    const out = el("p"), more = el("a", `Look for “${asked}” on YouTube`, { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(asked)}`, target: "_blank", rel: "noopener" });
+    const out = el("p"), more = el("a", `Look for “${typed}” on YouTube`, { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(typed)}`, target: "_blank", rel: "noopener" });
     out.append(more, ", then paste its link under Kept.");
     const none = !songs.length && !stations.length && !records.length && !far.length;
     $("rows").replaceChildren(
+      ...(asked !== typed ? [el("p", `Showing “${asked}”`)] : []),
+      ...(voices.length ? [Object.assign(el("div", null, { className: "voices" }))] : []),
       ...(none ? [el("p", busy ? "Looking further out" : "Nothing here by that name.")] : []),
       ...group("Songs", songs, { wall: true }),
       ...group("Stations", [...stations, ...search(far.filter((f) => f.kind === "station"), asked)]),
       ...group("Free records", [...records, ...far.filter((f) => f.kind === "record")]),
       out,
     );
+    $("rows").querySelector(".voices")?.append(...voices.map((voice, n) => button(voice, () => singer(voice), { className: `i${n % 5}` })));
   };
   show([], true);
   if (asked.length < 3) return;
@@ -620,7 +668,7 @@ async function look(asked) {
     fetch(`https://de1.api.radio-browser.info/json/stations/search?${new URLSearchParams({ name: asked, is_https: "true", hidebroken: "true", order: "clickcount", reverse: "true", limit: "14" })}`).then((r) => r.json()).then((all) => all.map((r) => item({ kind: "station", id: r.stationuuid, title: r.name.trim().slice(0, 60), url: r.url_resolved || r.url, by: r.country }) && { kind: "station", id: r.stationuuid, title: r.name.trim().slice(0, 60), url: r.url_resolved || r.url, by: r.country, place: r.country })),
     fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(`mediatype:audio AND collection:netlabels AND licenseurl:*creativecommons* AND (${asked.replace(/[^\p{L}\p{N} ]/gu, " ")})`)}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&sort[]=downloads+desc&rows=12&output=json`).then((r) => r.json()).then((r) => r.response.docs.map((d) => ({ kind: "record", id: d.identifier, title: String(d.title).slice(0, 90), by: String([d.creator ?? ""].flat()[0]).slice(0, 60), licence: d.licenseurl }))),
   ].map((ask) => ask.catch(() => [])))).flat().filter((f) => f && f.title && !have.has(f.id) && (f.kind === "record" || /^https:/.test(f.url)));
-  if (no === lookNo && view === "library" && $("q").value.trim() === asked) show(far, false);
+  if (no === lookNo && view === "library" && $("q").value.trim() === typed) show(far, false);
 }
 
 // The window
@@ -649,6 +697,16 @@ $("sky").addEventListener("change", (event) => {
   kept.sky = event.target.value;
   keep();
   clock();
+});
+for (const [value, name] of [["green", "Bottle green"], ["indigo", "Indigo"], ["ochre", "Ochre"], ["plum", "Tamarind"]]) {
+  const label = el("label"), input = el("input", null, { type: "radio", name: "paint", value, checked: value === kept.paint });
+  label.append(input, name);
+  $("paint").append(label);
+}
+$("paint").addEventListener("change", (event) => {
+  kept.paint = event.target.value;
+  keep();
+  room?.paint(kept.paint);
 });
 $("lamp").addEventListener("change", (event) => {
   room?.set({ lamp: event.target.checked });
@@ -849,6 +907,8 @@ import("./room.js").then(async ({ createRoom }) => {
     },
   });
   if (bands) room.listen(bands);
+  room.paint(kept.paint);
+  if (current) room.sleeve(art(current), current.title);
   room.stamps(Object.keys(kept.stamps).length);
   draw.lit = null;
   clock();

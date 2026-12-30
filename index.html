@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; media-src https:; connect-src 'self' https://de1.api.radio-browser.info https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<title>Nightshift: a radio for the late hours</title>
+<meta name="description" content="A transistor radio in your browser. Turn the dial through Hindi, lo-fi and jazz stations, keep your own songs, add rain, and write down the night.">
+<meta name="theme-color" content="#2a1710"><meta property="og:title" content="Nightshift"><meta property="og:description" content="A radio for the late hours. Turn the dial.">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="set">
+  <header><h1>Nightshift</h1><p><time id="clock"></time> <span id="line"></span></p></header>
+  <div class="glass">
+    <section id="radio" aria-label="Radio">
+      <div class="scale"><ol id="names"></ol><i id="needle" aria-hidden="true"></i>
+        <input id="tune" type="range" min="0" max="100" step="0.1" value="3.1" aria-label="Tuning"></div>
+      <div class="under"><p id="now" role="status"><strong>Turn the dial.</strong> <span>Then press Play.</span> <button id="unpin" class="plain" type="button" hidden>Take off the dial</button></p>
+        <form id="find" role="search"><label for="q">Add a station from anywhere</label><div><input id="q" type="search" placeholder="Kishore, Tokyo, tabla" autocomplete="off" maxlength="60"><button>Find</button></div></form></div>
+      <ul id="found" hidden></ul>
+    </section>
+    <section id="songs" aria-label="Songs" hidden>
+      <form id="add"><label for="link">Paste a YouTube link, a song or a playlist</label><div><input id="link" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"><button>Put it on the shelf</button></div><p id="said" role="status"></p></form>
+      <ol id="shelf"></ol>
+      <button id="share-mix" class="plain" type="button" hidden>Copy a link to this shelf</button>
+    </section>
+    <section id="rain" aria-label="Rain" hidden><div id="faders"></div>
+      <fieldset id="sleep"><legend>Switch everything off</legend><label><input type="radio" name="sleep" value="0" checked>Never</label><label><input type="radio" name="sleep" value="15">15 min</label><label><input type="radio" name="sleep" value="30">30 min</label><label><input type="radio" name="sleep" value="60">1 hour</label></fieldset>
+    </section>
+    <section id="diary" aria-label="Diary" hidden>
+      <form id="write"><label for="text">What is tonight like?</label><textarea id="text" rows="4" maxlength="1200" required></textarea><p id="with"></p><button>Keep it</button></form>
+      <ol id="nights"></ol>
+      <p class="keep"><button id="save" class="plain" type="button">Save a copy</button><label class="plain">Bring a copy back<input id="load" type="file" accept="application/json"></label></p>
+    </section>
+    <section id="letter" aria-label="From a friend" hidden></section>
+  </div>
+  <div class="cloth">
+    <label class="knob"><span>Volume</span><i id="vol-knob" aria-hidden="true"></i><input id="volume" type="range" min="0" max="100" value="70"></label>
+    <button id="power" type="button" aria-pressed="false"><i aria-hidden="true"></i><span>Play</span></button>
+    <div class="knob"><span aria-hidden="true">Tuning</span><i id="tune-knob" aria-hidden="true"></i></div>
+  </div>
+  <nav class="keys" aria-label="Bands"><a href="#radio">Radio</a><a href="#songs">Songs</a><a href="#rain">Rain</a><a href="#diary">Diary</a></nav>
+</main>
+<aside id="screen" aria-label="YouTube player" hidden><div id="tube"></div><button id="away" class="plain" type="button">Stop the song</button></aside>
+<footer><p>Stations from <a href="https://www.radio-browser.info/">radio-browser.info</a>. Songs play in YouTube's own player. Your shelf and diary stay on this device. <a href="https://github.com/YashRaJShaRMaCODE/nightshift">Code</a></p></footer>
+</body></html>

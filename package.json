@@ -1,1 +1,1 @@
-{"name":"nightshift","private":true,"type":"module","scripts":{"test":"node --test","start":"npx serve ."}}
+{"name":"nightshift","private":true,"type":"module","scripts":{"test":"node --test","gather":"node scripts/gather.mjs","start":"npx serve ."}}

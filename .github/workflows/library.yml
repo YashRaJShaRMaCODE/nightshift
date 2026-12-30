@@ -1,0 +1,30 @@
+name: Grow the library
+on:
+  schedule:
+    - cron: "40 20 * * *" # 2:10 am in India
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["**.js", "**.mjs", "library.json"]
+permissions:
+  contents: write
+concurrency: library
+jobs:
+  grow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm test
+      - if: github.event_name != 'push'
+        run: npm run gather && npm test
+      - if: github.event_name != 'push'
+        run: |
+          git diff --quiet library.json && exit 0
+          git config user.name "nightshift library"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Library of $(date -u +%F)" library.json
+          git push

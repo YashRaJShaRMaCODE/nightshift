@@ -2,6 +2,7 @@
 const SECONDS = 9;
 const wave = {
   static: (t, n) => n.white * (0.35 + 0.65 * (Math.sin(t * 7.3) * Math.sin(t * 2.1)) ** 2) * 0.5 + (Math.random() < 0.0006 ? n.white * 2 : 0),
+  crackle: (t, n) => n.brown * 0.12 + (Math.random() < 0.0004 ? n.white : 0) + n.drop * 0.06,
   rain: (t, n) => (n.white - n.slow) * 0.16 + n.brown * 0.5 + n.drop * 0.35,
   fan: (t, n) => n.brown * (1.7 + 0.5 * Math.sin(t * Math.PI * 6)) + Math.sin(t * Math.PI * 200) * 0.03,
   crickets: (t) => {

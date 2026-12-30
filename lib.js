@@ -68,19 +68,80 @@ export function page(raw) {
   return { text: raw.text.slice(0, 1200), at: raw.at, ...(play && { play }) };
 }
 
-const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ");
-/** Things whose name, maker, mood or place holds every word asked for. A match at the start of a name comes first. */
+const plain = (s) => (/[^\0-\x7f]/.test(s) ? s.normalize("NFD") : s).replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").replace(/ee/g, "i").replace(/oo/g, "u").replace(/aa/g, "a").replace(/ph/g, "f").replace(/w/g, "v"); // Jagjeet and Jagjit, jaa and ja
+const LETTERS = { क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n", च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "n", ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n", त: "t", थ: "th", द: "d", ध: "dh", न: "n", प: "p", फ: "f", ब: "b", भ: "bh", म: "m", य: "y", र: "r", ल: "l", व: "v", श: "sh", ष: "sh", स: "s", ह: "h", ळ: "l" };
+const VOWELS = { अ: "a", आ: "aa", इ: "i", ई: "i", उ: "u", ऊ: "u", ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ं": "n", "ँ": "n", "ः": "h" };
+/** Hindi letters to the spelling most labels use: किशोर becomes kishor. */
+export function roman(asked) {
+  let out = "";
+  const all = [...asked.normalize("NFC")];
+  all.forEach((c, n) => {
+    if (c === "ं" && all[n + 1] === "ह") return void (out += "ng"); // सिंह
+    if (!LETTERS[c]) return void (out += VOWELS[c] ?? (/[\u093c\u094d]/.test(c) ? "" : c));
+    const next = all[n + 1] === "\u093c" ? all[n + 2] : all[n + 1], after = all[n + 2];
+    out += LETTERS[c];
+    // The silent "a" is heard inside a word, but not at its end.
+    if (next && LETTERS[next] && !(after && VOWELS[after] && /[\u093e-\u094c]/.test(after) && out.replace(/.*\s/, "").length > 3)) out += "a";
+  });
+  return out;
+}
+const kept = new WeakMap();
+const face = (it) => {
+  if (!kept.has(it)) kept.set(it, [` ${plain(it.title)} `, ` ${plain(`${it.by ?? ""} ${it.also ?? ""} ${it.mood ?? ""} ${it.place ?? ""}`)} `]);
+  return kept.get(it);
+};
+/** How many letters apart two words are, giving up past `most`. */
+export function apart(a, b, most) {
+  if (Math.abs(a.length - b.length) > most) return most + 1;
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    if (Math.min(...next) > most) return most + 1;
+    row = next;
+  }
+  return row[b.length];
+}
+/** The asked words, each unknown one changed to the nearest word the library knows. */
+export function correct(items, asked) {
+  const count = new Map();
+  for (const it of items) for (const w of face(it).join("").split(" ")) if (w.length > 2) count.set(w, (count.get(w) ?? 0) + 1);
+  const known = [...count].filter(([, seen]) => seen > 3).map(([k]) => k); // a word seen once or twice is likely a misspelling itself
+  return plain(roman(asked)).trim().split(" ").map((w) => {
+    if (w.length < 4 || known.some((k) => k.startsWith(w))) return w;
+    const room = w.length > 5 ? 2 : 1;
+    let best = w, score = -Infinity;
+    for (const [k, seen] of count) {
+      if (k[0] !== w[0]) continue;
+      const far = apart(w, k, room);
+      if (far <= room && Math.log(seen) - far * 3 > score) [best, score] = [k, Math.log(seen) - far * 3];
+    }
+    return best;
+  }).join(" ");
+}
+/** Things whose name, maker, mood or place holds every word asked for. Names come first, then the well loved. */
 export function search(items, asked, most = 24) {
-  const words = plain(asked).split(/\s+/).filter(Boolean);
+  const words = plain(asked).split(" ").filter(Boolean);
   if (!words.length) return [];
-  const hits = [];
+  const hits = [], whole = ` ${words.join(" ")}`;
   for (const it of items) {
-    const title = ` ${plain(it.title)}`, all = `${title} ${plain(`${it.by ?? ""} ${it.also ?? ""} ${it.mood ?? ""} ${it.place ?? ""}`)}`;
-    if (!words.every((w) => all.includes(` ${w}`))) continue;
-    hits.push([words.reduce((sum, w) => sum + (title.startsWith(` ${w}`) ? 3 : title.includes(` ${w}`) ? 2 : 0), 0), it]);
+    const [title, rest] = face(it);
+    let score = title.startsWith(whole) ? 8 : title.includes(whole) ? 4 : 0;
+    const all = words.every((w) => {
+      if (title.includes(` ${w}`)) return (score += 2);
+      return rest.includes(` ${w}`);
+    });
+    if (all) hits.push([score + Math.log10((it.views ?? 0) + 1) / 2 - (it.long ? 4 : 0), it]);
   }
   return hits.sort((a, b) => b[0] - a[0]).slice(0, most).map(([, it]) => it);
 }
+export const VOICES = ["Kishore Kumar", "Lata Mangeshkar", "Arijit Singh", "Mohammed Rafi", "Asha Bhosle", "Jagjit Singh", "Shreya Ghoshal", "Kumar Sanu", "Alka Yagnik", "Udit Narayan", "Sonu Nigam", "KK", "A R Rahman", "R D Burman", "Nusrat Fateh Ali", "Atif Aslam", "Rahat Fateh Ali", "Mukesh", "Sunidhi Chauhan", "Mohit Chauhan", "Pritam", "Gulzar", "Diljit Dosanjh", "Anuv Jain", "Seedhe Maut", "Ella Fitzgerald", "John Coltrane", "Nina Simone", "Ludovico Einaudi"];
+const SAID = { "Mohammed Rafi": ["mohammed rafi", "mohd rafi", "md rafi", "rafi"], "A R Rahman": ["a r rahman", "ar rahman", "rahman"], "R D Burman": ["r d burman", "rd burman", "pancham"], "Nusrat Fateh Ali": ["nusrat"], "Rahat Fateh Ali": ["rahat"] };
+/** Songs that name this singer or composer. */
+export const byVoice = (items, voice) => {
+  const ways = (SAID[voice] ?? [voice.toLowerCase()]).map((w) => ` ${plain(w)} `);
+  return items.filter((it) => !it.long && face(it).some((text) => ways.some((w) => text.includes(w))));
+};
 
 export const MOODS = {
   hindi: "New Hindi", old: "Old Hindi", ghazal: "Ghazal and sufi", indie: "Indian indie", punjabi: "Punjabi", south: "South", bengali: "Bengali", raga: "Raga", bhakti: "Bhakti",
@@ -100,7 +161,7 @@ export function dice(seed) {
 /** What to play next: moods played most and lately, the hour, some luck, and never what was just heard. */
 export function suggest(items, { heard = {}, recent = [], sky = "night", seed = 1, most = 12 }) {
   const total = Object.values(heard).reduce((a, b) => a + b, 0), done = new Set(recent), roll = dice(seed), used = {}, out = [];
-  const scored = items.filter((it) => !done.has(key(it))).map((it) => [(total ? (3 * (heard[it.mood] ?? 0)) / total : 0) + (HOURS[sky].includes(it.mood) ? (total ? 0.5 : 1.2) : 0) + roll() * 1.1, it]).sort((a, b) => b[0] - a[0]);
+  const scored = items.filter((it) => !it.long && !done.has(key(it))).map((it) => [(total ? (3 * (heard[it.mood] ?? 0)) / total : 0) + (HOURS[sky].includes(it.mood) ? (total ? 0.5 : 1.2) : 0) + roll() * 1.1, it]).sort((a, b) => b[0] - a[0]);
   for (const [, it] of scored) {
     // Never one maker or one mood all the way down.
     if ((used[it.by] = (used[it.by] ?? 0) + 1) > 2 || (used[it.mood] = (used[it.mood] ?? 0) + 1) > most / 2) continue;

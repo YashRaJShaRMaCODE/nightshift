@@ -1,1 +1,1 @@
-{"name":"Nightshift","short_name":"Nightshift","description":"A radio for the late hours","start_url":"./","display":"standalone","background_color":"#1d100b","theme_color":"#2a1710","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{"name":"Nightshift","short_name":"Nightshift","description":"A club for the late hours","start_url":"./","display":"standalone","background_color":"#050608","theme_color":"#050608","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}

@@ -61,6 +61,8 @@ const copy = async (b, link) => {
 
 const library = { songs: [], stations: STATIONS, records: [] };
 let room = null;
+// Beats a minute for the lights, where the browser is not allowed to hear the song itself.
+const TEMPO = { old: 92, ghazal: 72, lofi: 78, raga: 70, bhakti: 84, calm: 64, jazz: 96, punjabi: 104, electronic: 124, south: 118 };
 const skyNow = () => kept.sky || hour(new Date().getHours())[0];
 
 // Playing
@@ -314,7 +316,7 @@ function draw() {
   if (live && onDial() && !listen(kept.needle, dial().length).clear) [title, note] = ["Static", "Keep turning."];
   if (strong.textContent !== title) strong.textContent = title;
   if (span.textContent !== note) span.textContent = note;
-  document.title = going ? `${title}, Nightshift` : "Nightshift: a room for the late hours";
+  document.title = going ? `${title}, Nightshift` : "Nightshift: a club for the late hours";
   $("power").textContent = going ? "Pause" : "Play";
   $("tonight").hidden = going;
   $("like").disabled = !current;
@@ -329,7 +331,7 @@ function draw() {
   $("tune").value = kept.needle;
   $("tune").setAttribute("aria-valuetext", clear && lit ? lit.title : "Static");
   [...$("names").children].forEach((li, n) => li.classList.toggle("here", clear > 0 && names[n] === lit));
-  room?.set({ playing: state === "playing", radio: current?.kind === "station", needle: kept.needle, volume: kept.volume });
+  room?.set({ playing: state === "playing", radio: current?.kind === "station", needle: kept.needle, volume: kept.volume, tempo: TEMPO[current?.mood] ?? 112 });
   if (draw.lit !== live) room?.dial(names.map((s) => s.title), (draw.lit = live));
 }
 $("power").addEventListener("click", toggle);
@@ -702,7 +704,7 @@ async function look(asked) {
   if (no === lookNo && view === "library" && $("q").value.trim() === typed) show(far, false);
 }
 
-// The window
+// The lights
 const LABELS = { rain: "Rain", fan: "Fan", crickets: "Crickets", train: "Night train" };
 const faders = Object.fromEntries(SOUNDS.filter((kind) => LABELS[kind]).map((kind) => {
   const label = el("label", LABELS[kind]), input = el("input", null, { type: "range", min: 0, max: 100, value: 0 });
@@ -729,7 +731,7 @@ $("sky").addEventListener("change", (event) => {
   keep();
   clock();
 });
-for (const [value, name] of [["green", "Bottle green"], ["indigo", "Indigo"], ["ochre", "Ochre"], ["plum", "Tamarind"]]) {
+for (const [value, name] of [["green", "Green and ice"], ["indigo", "Ice and blue"], ["ochre", "Amber and ember"], ["plum", "Red and amber"]]) {
   const label = el("label"), input = el("input", null, { type: "radio", name: "paint", value, checked: value === kept.paint });
   label.append(input, name);
   $("paint").append(label);
@@ -840,9 +842,9 @@ const STAMPS = [
   ["moods", "8", "All weathers", "Hear eight kinds of music", () => genres() >= 8],
   ["shelf", "25", "Full shelf", "Keep twenty five things", () => kept.likes.length >= 25],
   ["rain", "Rain", "Monsoon", "Bring the rain"],
-  ["train", "12:40", "Night train", "Send a train past the window"],
-  ["dark", "Off", "Lights out", "Switch the lamp off"],
-  ["cat", "Purr", "The landlord", "Someone is asleep on the rug"],
+  ["train", "12:40", "Night train", "Send a train along the back wall"],
+  ["dark", "Off", "Lights out", "Switch the lasers off"],
+  ["cat", "Spin", "Mirror ball", "Touch what hangs over the floor"],
   ["page", "No. 1", "First page", "Write down a night", () => kept.nights.length],
   ["week", "7", "Seven nights", "Write on seven different days", () => new Set(kept.nights.map((n) => new Date(n.at).toDateString())).size >= 7],
   ["posted", "Post", "Posted", "Send a friend a page or a shelf"],
@@ -930,12 +932,11 @@ fetch("library.json").then((r) => r.json()).then((book) => {
 
 import("./room.js").then(async ({ createRoom }) => {
   await document.fonts.load("600 34px Jost").catch(() => {});
-  await document.fonts.load("700 34px Oleo").catch(() => {});
+  await document.fonts.load("800 34px Shoulders").catch(() => {});
   room = createRoom($("room-view"), Object.fromEntries([...document.querySelectorAll("[data-spot]")].map((a) => [a.dataset.spot, a])), {
     calm,
     pick(name) {
       if (name === "cat") stamp("cat");
-      else if (name === "fan") fade("fan", +faders.fan.value ? 0 : 45);
       else if (name === "lamp") $("lamp").click();
       else location.hash = name;
     },

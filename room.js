@@ -1,13 +1,14 @@
-// The room. Every object in it is a control; nothing moves unless something is really on.
+// The club. Every object in it is a control, and the lights follow the music where the browser lets us hear it.
 import * as T from "./vendor/three.js";
 
-const WOOD = 0x6b3d22, DARK = 0x2b1a12, CREAM = 0xeadbb9, WALL = 0x2f5a52, BRICK = 0xa63d26, BRASS = 0xb98a45, INK = 0x1b1613;
-const SKY = { late: ["#0b1830", "#1f3450"], night: ["#13284a", "#3b4a66"], dawn: ["#6f8fae", "#f0b98a"], day: ["#86b4cf", "#dcebe8"], dusk: ["#2f4270", "#e08a4e"] };
 const VIEWS = {
-  room: [[5.1, 3.7, 7.6], [0, 1.22, -0.7]], radio: [[-1.55, 1.45, 0.75], [-2.0, 1.0, -1.75]], library: [[-0.35, 2.05, 0.35], [-0.76, 0.84, -1.72]],
-  window: [[1.2, 1.85, 2.5], [1.72, 1.75, -2.3]], diary: [[1.75, 2.0, 0.35], [1.7, 0.75, -1.45]], stamps: [[-0.75, 2.2, 1.5], [-0.95, 2.18, -2.3]],
+  room: [[0, 2.5, 9.4], [0, 2.75, -3]], library: [[-0.8, 2.75, -2.75], [-0.75, 1.5, -1.1]], radio: [[-0.9, 1.5, 2.1], [0, 1.15, -1]],
+  window: [[-1.6, 1.5, 5.6], [0.6, 4.1, -3]], diary: [[2.5, 2.35, 0.75], [2.75, 1.05, -0.95]], stamps: [[0.1, 2.75, -1.95], [0.1, 1.55, -1.3]],
 };
-const SPOTS = { radio: [-2.02, 1.42, -1.7], library: [-0.62, 1.2, -1.5], stamps: [-0.95, 2.78, -2.15], window: [1.72, 2.86, -2.15], diary: [1.45, 0.98, -1.2] };
+const SPOTS = { library: [-1.05, 1.95, -1.2], radio: [0, 0.95, -0.7], stamps: [1.1, 1.85, -1.2], window: [0, 5.62, 0.9], diary: [2.9, 1.3, -0.9] };
+// Two lights and a white for each look. The names are the ones older visits saved.
+const LOOKS = { green: [0x18ff6a, 0x12b8ff, 0xffa51f], indigo: [0x16c8ff, 0x2f6bff, 0xd8f1ff], ochre: [0xffa51f, 0xff4a14, 0xfff0d0], plum: [0xff2414, 0xffa51f, 0xffe6d8] };
+const HAZE = { late: 0.75, night: 1, dawn: 0.85, day: 0.7, dusk: 1.1 };
 
 const paint = (w, h, draw) => {
   const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
@@ -17,615 +18,552 @@ const paint = (w, h, draw) => {
   texture.anisotropy = 8;
   return texture;
 };
-const grain = (base, dark, turns = 1) => {
-  const texture = paint(512, 512, (c, w, h) => {
-    c.fillStyle = base;
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = dark;
-    for (let i = 0; i < 90; i++) {
-      c.globalAlpha = 0.08 + Math.random() * 0.2;
-      c.lineWidth = 1 + Math.random() * 2.5;
-      c.beginPath();
-      const y = Math.random() * h, bend = Math.random() * 14;
-      c.moveTo(0, y);
-      c.bezierCurveTo(w * 0.3, y + bend, w * 0.6, y - bend, w, y);
-      c.stroke();
+
+// A person seen from behind: a black shape with a thin edge where the stage light catches it.
+const person = (pose) => paint(256, 512, (c) => {
+  const body = new Path2D("M112 180 C112 214 84 218 70 226 C54 236 54 262 58 300 L76 392 L74 512 L122 512 L128 418 L134 512 L182 512 L180 392 L198 300 C202 262 202 236 186 226 C172 218 144 214 144 180 Z");
+  const head = new Path2D(pose % 2 ? "M128 112 C168 112 164 158 168 196 C170 222 160 240 128 240 C96 240 86 222 88 196 C92 158 88 112 128 112 Z" : "M128 116 C150 116 158 134 156 156 C154 180 142 194 128 194 C114 194 102 180 100 156 C98 134 106 116 128 116 Z");
+  const arms = { 0: ["M184 246 L214 168 L194 74"], 1: ["M72 246 L38 166 L62 70", "M184 246 L220 170 L200 80"], 3: ["M184 246 L216 178 L176 104"] }[pose] ?? [];
+  const phone = pose === 3 && new Path2D("M160 58 H192 V108 H160 Z");
+  const edge = c.createLinearGradient(0, 40, 0, 300);
+  edge.addColorStop(0, "#fff");
+  edge.addColorStop(1, "#000");
+  c.lineCap = c.lineJoin = "round";
+  // All the edges first, then all the black, so nothing is outlined inside the shape.
+  for (const [ink, grow] of [[edge, 4], ["#000", 0]]) {
+    c.fillStyle = c.strokeStyle = ink;
+    for (const line of arms) {
+      c.lineWidth = 27 + grow;
+      c.stroke(new Path2D(line));
+      // A hand: four fingers and a thumb, spread from the wrist.
+      const [x, y] = line.split(" ").slice(-2).map((n) => +n.replace("L", ""));
+      c.lineWidth = 8 + grow;
+      for (const turn of pose === 3 ? [] : [-1.1, -0.42, -0.14, 0.14, 0.42]) c.stroke(new Path2D(`M${x + turn * 16} ${y} L${x + turn * 34} ${y - 36 + Math.abs(turn) * 16}`));
     }
-  });
-  texture.wrapS = texture.wrapT = T.RepeatWrapping;
-  texture.repeat.set(turns, turns);
-  return texture;
-};
+    for (const shape of [body, head]) {
+      c.fill(shape);
+      c.lineWidth = grow || 0.01;
+      c.stroke(shape);
+    }
+  }
+  if (phone) {
+    c.fillStyle = "#e8f6ff";
+    c.fill(phone);
+  }
+});
+
+const NOISE = `
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float jag(float x, float s) { float i = floor(x), f = x - i; return mix(hash(vec2(i, s)), hash(vec2(i + 1., s)), f); }`;
+const PLAIN = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
 
 export function createRoom(canvas, spots, { pick, calm }) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "low-power" });
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: "low-power" });
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene();
-  scene.background = new T.Color(0x14211f);
-  const camera = new T.PerspectiveCamera(27, 1, 0.1, 60);
+  scene.background = new T.Color(0x030406);
+  const camera = new T.PerspectiveCamera(46, 1, 0.1, 60);
+  const now = { view: "room", playing: false, radio: false, needle: 3, volume: 70, lamp: true, rain: 0, train: 0, tempo: 112 };
+  let bands = () => null, last = 0, awake = 0, slow = 0, sharp = Math.min(devicePixelRatio, 1.75), ballSpin = 0, haze = 1, bright = true;
 
-  const mat = (color, rest) => new T.MeshStandardMaterial({ color, roughness: 0.8, ...rest });
-  const put = (parent, geometry, material, [x, y, z], rest = {}) => {
+  const light = LOOKS.green.map((hex) => new T.Color(hex));
+  const u = { time: { value: 0 }, run: { value: 0 }, kick: { value: 0 }, high: { value: 0 }, level: { value: 0 }, a: { value: light[0] }, b: { value: light[1] }, c: { value: light[2] } };
+  const glow = (fragmentShader, own = {}, rest = {}) => new T.ShaderMaterial({ uniforms: { ...u, ...own }, vertexShader: PLAIN, fragmentShader, ...rest });
+  const add = { transparent: true, blending: T.AdditiveBlending, depthWrite: false };
+
+  const black = new T.MeshStandardMaterial({ color: 0x14171b, roughness: 0.55, metalness: 0.35 });
+  const steel = new T.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.32, metalness: 0.8 });
+  const rubber = new T.MeshStandardMaterial({ color: 0x090a0c, roughness: 0.42, metalness: 0.2 });
+  const lit = [0, 1, 2].map((n) => new T.MeshBasicMaterial({ color: light[n] }));
+  const put = (parent, geometry, material, [x, y, z], turn = [0, 0, 0]) => {
     const mesh = new T.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    if (rest.turn) mesh.rotation.set(...rest.turn);
-    if (rest.size) mesh.scale.set(...rest.size);
-    if (rest.flat) mesh.castShadow = false;
+    mesh.rotation.set(...turn);
     parent.add(mesh);
     return mesh;
   };
-  const box = (parent, [w, h, d], material, at, rest) => put(parent, new T.RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.12), material, at, rest);
-  const tube = (parent, top, bottom, h, material, at, rest) => put(parent, new T.CylinderGeometry(top, bottom, h, 40), material, at, rest);
-  const group = (name, at, turn = 0) => {
+  const box = (parent, [w, h, d], material, at, turn) => put(parent, new T.BoxGeometry(w, h, d), material, at, turn);
+  const touch = [];
+  const group = (name, [x, y, z]) => {
     const g = new T.Group();
-    g.position.set(...at);
-    g.rotation.y = turn;
-    g.userData.pick = name;
+    g.position.set(x, y, z);
+    if (name) {
+      g.userData.pick = name;
+      touch.push(g);
+    }
     scene.add(g);
     return g;
   };
 
-  const walnut = mat(0xffffff, { map: grain("#7a4526", "#2f170b"), roughness: 0.55 });
-  const teak = mat(0xffffff, { map: grain("#9a5c33", "#4a2612"), roughness: 0.6 });
-  const wall = mat(WALL, { roughness: 0.95 }), cream = mat(CREAM), dark = mat(DARK, { roughness: 0.6 }), ink = mat(INK, { roughness: 0.45 }), brass = mat(BRASS, { metalness: 0.75, roughness: 0.35 }), brick = mat(BRICK);
-
-  // Floor and walls
-  const boards = paint(1024, 1024, (c, w, h) => {
-    for (let i = 0; i < 10; i++) {
-      c.fillStyle = ["#7d5030", "#85573a", "#74492c", "#8a5b38"][(i * 7) % 4];
-      c.fillRect(0, (i * h) / 10, w, h / 10);
-      c.fillStyle = "#3a2113";
-      c.fillRect(0, (i * h) / 10, w, 3);
-      c.fillRect((i * 397) % w, (i * h) / 10, 3, h / 10);
-    }
+  scene.add(new T.HemisphereLight(0xa8c4d8, 0x0a0c10, 0.55));
+  const wash = [[-4.5, 3.5, 1.5], [4.5, 3.5, 1.5], [0, 3.2, -3.4]].map((at, n) => {
+    const lamp = new T.PointLight(light[n % 2], 20, 14);
+    lamp.position.set(...at);
+    scene.add(lamp);
+    return lamp;
   });
-  put(scene, new T.BoxGeometry(6.9, 0.2, 5.4), mat(0xffffff, { map: boards, roughness: 0.7 }), [0.25, -0.1, 0.4], { flat: true });
-  box(scene, [0.18, 3.5, 5.4], wall, [-3.2, 1.75, 0.4]);
-  const hole = { x: 1.72, y: 1.85, w: 1.9, h: 1.75 };
-  const back = (w, h, x, y) => put(scene, new T.BoxGeometry(w, h, 0.18), wall, [x, y, -2.4]);
-  back(3.2 + hole.x - hole.w / 2, 3.5, (hole.x - hole.w / 2 - 3.2) / 2, 1.75);
-  back(3.7 - hole.x - hole.w / 2, 3.5, (hole.x + hole.w / 2 + 3.7) / 2, 1.75);
-  back(hole.w, hole.y - hole.h / 2, hole.x, (hole.y - hole.h / 2) / 2);
-  back(hole.w, 3.5 - hole.y - hole.h / 2, hole.x, (3.5 + hole.y + hole.h / 2) / 2);
-  box(scene, [3.95, 0.14, 0.05], cream, [-1.18, 0.07, -2.29]);
-  box(scene, [2.9, 0.14, 0.05], cream, [2.25, 0.07, -2.29]);
-  box(scene, [0.05, 0.14, 5.3], cream, [-3.09, 0.07, 0.4]);
-  const rug = paint(1024, 700, (c, w, h) => {
-    c.fillStyle = "#8d3a28";
-    c.fillRect(0, 0, w, h);
-    [["#e4cf9f", 26], ["#24453f", 46], ["#c98f3f", 110]].forEach(([color, inset], n) => {
-      c.strokeStyle = color;
-      c.lineWidth = [10, 22, 8][n];
-      c.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
-    });
-    for (let x = 0; x < 7; x++) for (let y = 0; y < 4; y++) {
-      c.save();
-      c.translate(190 + x * 107, 185 + y * 110);
-      c.rotate(Math.PI / 4);
-      c.fillStyle = ["#e4cf9f", "#24453f", "#c98f3f"][(x + y) % 3];
-      c.fillRect(-22, -22, 44, 44);
-      c.fillStyle = "#8d3a28";
-      c.fillRect(-9, -9, 18, 18);
-      c.restore();
-    }
-  });
-  put(scene, new T.BoxGeometry(3.3, 0.03, 2.2), mat(0xffffff, { map: rug, roughness: 1 }), [0.1, 0.015, 0.75], { flat: true });
+  const booth = new T.SpotLight(0xffe2b8, 40, 9, 0.6, 0.8);
+  booth.position.set(0, 5.4, 0.8);
+  booth.target.position.set(0, 1.4, -1.3);
+  scene.add(booth, booth.target);
 
-  [[[6.8, 0.045, 0.04], [0.2, 0.93, -2.29]], [[0.04, 0.045, 5.3], [-3.09, 0.93, 0.4]]].forEach(([size, spot]) => box(scene, size, teak, spot));
+  // The floor: lines rushing under the crowd, and the wall's light lying on it.
+  put(scene, new T.PlaneGeometry(40, 34), glow(`
+    varying vec2 vUv; uniform float run, kick; uniform vec3 a, b;
+    void main() {
+      vec2 p = (vUv - .5) * vec2(40., 34.);
+      vec2 g = vec2(p.x, p.y + run * 1.4), w = fwidth(g) * 1.1;
+      vec2 line = 1. - smoothstep(vec2(0.), w, abs(fract(g - .5) - .5));
+      float far = exp(-abs(p.y - 5.) * .13) * exp(-abs(p.x) * .12);
+      float mirror = exp(-p.x * p.x * .028) * smoothstep(-13., 7., p.y);
+      gl_FragColor = vec4(a * max(line.x, line.y) * far * (.16 + kick * .4) + b * mirror * mirror * (.05 + kick * .05), 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+    }`), [0, 0, 0], [-Math.PI / 2, 0, 0]);
 
-  // Armchair
-  const chair = new T.Group();
-  chair.position.set(-2.05, 0, 1.95);
-  chair.rotation.y = 2.05;
-  scene.add(chair);
-  const wool = mat(0xc08a35, { roughness: 1 }), woolLow = mat(0xa87427, { roughness: 1 });
-  box(chair, [0.86, 0.2, 0.8], woolLow, [0, 0.3, 0]);
-  box(chair, [0.62, 0.15, 0.68], wool, [0, 0.45, 0.05]);
-  box(chair, [0.82, 0.72, 0.18], wool, [0, 0.72, -0.34], { turn: [-0.16, 0, 0] });
-  [-0.39, 0.39].forEach((x) => box(chair, [0.15, 0.4, 0.8], woolLow, [x, 0.46, 0]));
-  [[-0.34, 0.32], [0.34, 0.32], [-0.34, -0.32], [0.34, -0.32]].forEach(([x, z]) => tube(chair, 0.025, 0.016, 0.22, dark, [x, 0.11, z]));
-  box(chair, [0.34, 0.34, 0.1], brick, [0.08, 0.66, -0.16], { turn: [-0.3, 0, 0.18] });
+  // The wall: a range of jagged lines that runs towards you, with the sleeve of what is playing hanging over it.
+  const coverMap = paint(256, 256, (c) => c.fillRect(0, 0, 256, 256)), coverArt = coverMap.image;
+  const wallLook = { cover: { value: coverMap }, has: { value: 0 } };
+  put(scene, new T.PlaneGeometry(15, 6.4), glow(`${NOISE}
+    varying vec2 vUv; uniform float time, run, kick, high, level, has; uniform vec3 a, b, c; uniform sampler2D cover;
+    void main() {
+      vec2 p = vec2((vUv.x - .5) * 15., vUv.y * 6.4);
+      vec3 ink = vec3(0.);
+      float roll = fract(run * .55), first = floor(run * .55), done = 0.;
+      for (int i = 0; i < 17; i++) {
+        float n = float(i) + 1. - roll, id = float(i) + first, deep = n / 17.;
+        float x = p.x * (1. + deep * 1.3);
+        float hill = pow(jag(x * .9, id), 2.) * 1.5 + pow(jag(x * 2.7 + 3., id + .5), 3.) * 1.1 + jag(x * 9., id + .7) * .16;
+        float open = .16 + .84 * smoothstep(.5, 4.2, abs(p.x));
+        float y = .25 + pow(deep, .75) * 2.5 + hill * open * (.35 + level * .5 + kick * .6) * (1.1 - deep * .5);
+        float d = p.y - y;
+        float line = 1. - smoothstep(0., fwidth(p.y) * 1.3 + .016, abs(d) / (1. + abs(dFdx(y) / max(fwidth(p.x), .0001)) * .5));
+        ink += (1. - done) * line * mix(a, b, deep) * (1.25 - deep * .8) * (.55 + kick * .5);
+        done = max(done, step(d, 0.));
+      }
+      ink += (1. - done) * b * .07 * smoothstep(6.4, 1.5, p.y) * (1. + kick);
+      vec2 q = vec2(p.x, p.y - 4.05) / 1.75;
+      float slice = floor(q.y * 14.), torn = step(.86, hash(vec2(slice, floor(time * 7.)))) * kick * level;
+      vec2 s = vec2(q.x + (hash(vec2(slice, 3.)) - .5) * torn * .5, q.y);
+      if (has > 0. && abs(s.x) < 1. && abs(q.y) < 1.) {
+        vec3 art = texture2D(cover, s * .5 + .5).rgb;
+        ink = art * (.42 + kick * .22) * (.86 + .14 * sin(p.y * 90.));
+      }
+      float edge = max(abs(q.x), abs(q.y));
+      ink += has * c * smoothstep(.03, 0., abs(edge - 1.04)) * (.5 + kick);
+      vec2 led = abs(fract(p * 22.) - .5);
+      ink *= .72 + .28 * smoothstep(.5, .3, max(led.x, led.y));
+      gl_FragColor = vec4(ink, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+    }`, wallLook), [0, 3.45, -6]);
+  for (const x of [-7.6, 7.6]) box(scene, [0.16, 6.8, 0.2], steel, [x, 3.4, -5.9]);
+  box(scene, [18, 0.5, 5.2], black, [0, 0.25, -3.4]);
+  box(scene, [18, 0.03, 0.03], lit[0], [0, 0.49, -0.79]);
 
-  // Fairy lights along the wall
-  const bulbs = 26, spots3 = new Float32Array(bulbs * 3), wire = [];
-  for (let i = 0; i < bulbs; i++) {
-    const x = -3.05 + i * 0.245, y = 3.24 - Math.abs(Math.sin((i / 6.5) * Math.PI)) * 0.2;
-    spots3.set([x, y - 0.03, -2.22], i * 3);
-    if (i) wire.push(...spots3.slice(i * 3 - 3, i * 3), x, y - 0.03, -2.22);
+  // Tubes down both sides, lit one after another.
+  const tubes = new T.InstancedMesh(new T.BoxGeometry(0.07, 4.6, 0.07), new T.MeshBasicMaterial(), 20);
+  const spare = new T.Object3D(), tint = new T.Color();
+  for (let i = 0; i < 20; i++) {
+    spare.position.set(i % 2 ? 8 : -8, 2.6, -4.5 + (i >> 1) * 1.7);
+    spare.updateMatrix();
+    tubes.setMatrixAt(i, spare.matrix);
+    tubes.setColorAt(i, tint);
   }
-  const soften = paint(64, 64, (c) => {
+  scene.add(tubes);
+
+  // The booth: decks and mixer on top, the radio dial across its front.
+  const front = group("radio", [0, 0.5, -1.25]);
+  box(front, [3.5, 1, 0.95], black, [0, 0.5, 0]);
+  const dialMap = paint(1536, 384, () => {}), dialArt = dialMap.image;
+  const dialFace = put(front, new T.PlaneGeometry(3.3, 0.82), new T.MeshBasicMaterial({ map: dialMap }), [0, 0.52, 0.481]);
+  const needle = box(front, [0.022, 0.82, 0.01], new T.MeshBasicMaterial({ color: 0xff3020 }), [0, 0.52, 0.49]);
+  const decks = group("library", [0, 1.5, -1.25]);
+  const label = new T.MeshBasicMaterial({ map: coverMap, color: 0x8c8c8c });
+  const groove = paint(256, 256, (c) => {
+    c.fillStyle = "#08090b";
+    c.fillRect(0, 0, 256, 256);
+    for (let r = 40; r < 126; r += 3) {
+      c.strokeStyle = r % 4 ? "#191c20" : "#2b3036";
+      c.beginPath();
+      c.arc(128, 128, r, 0, 7);
+      c.stroke();
+    }
+    c.fillStyle = "#ffffff12";
+    for (const turn of [0.4, 3.54]) {
+      c.beginPath();
+      c.moveTo(128, 128);
+      c.arc(128, 128, 126, turn, turn + 0.4);
+      c.fill();
+    }
+  });
+  const platters = [-1.05, 1.05].map((x, n) => {
+    box(decks, [1.1, 0.14, 0.86], black, [x, 0.07, 0]);
+    put(decks, new T.TorusGeometry(0.385, 0.011, 6, 64), lit[n], [x - 0.08, 0.15, 0], [Math.PI / 2, 0, 0]);
+    const platter = put(decks, new T.CylinderGeometry(0.37, 0.37, 0.03, 48), [rubber, new T.MeshStandardMaterial({ map: groove, roughness: 0.35, metalness: 0.2 }), rubber], [x - 0.08, 0.16, 0]);
+    put(platter, new T.CircleGeometry(0.14, 40), label, [0, 0.017, 0], [-Math.PI / 2, 0, Math.PI]);
+    const arm = new T.Group();
+    arm.position.set(x + 0.42, 0.2, 0.28);
+    box(arm, [0.02, 0.02, 0.52], steel, [0, 0, -0.26]);
+    box(arm, [0.05, 0.03, 0.09], steel, [0, -0.01, -0.52]);
+    put(arm, new T.CylinderGeometry(0.05, 0.05, 0.08, 20), steel, [0, -0.03, 0]);
+    decks.add(arm);
+    return { platter, arm };
+  });
+  box(decks, [0.84, 0.16, 0.86], black, [0, 0.08, 0]);
+  const knobs = Array.from({ length: 9 }, (_, i) => {
+    const knob = put(decks, new T.CylinderGeometry(0.03, 0.036, 0.05, 16), steel, [-0.3 + (i % 3) * 0.12, 0.185, 0.3 - Math.floor(i / 3) * 0.13]);
+    box(knob, [0.008, 0.004, 0.03], lit[2], [0, 0.026, -0.016]);
+    return knob;
+  });
+  const slides = [0, 1, 2].map((i) => {
+    box(decks, [0.012, 0.004, 0.24], rubber, [-0.3 + i * 0.12, 0.162, -0.25]);
+    return box(decks, [0.06, 0.03, 0.03], steel, [-0.3 + i * 0.12, 0.175, -0.25]);
+  });
+  // Sixteen pads, one for each stamp.
+  const padBox = group("stamps", [0.2, 1.66, -1.25]);
+  const pads = Array.from({ length: 16 }, (_, i) => box(padBox, [0.085, 0.03, 0.085], new T.MeshBasicMaterial({ color: 0x15181c }), [0.17 - (i % 4) * 0.105, 0.015, -0.3 + (i >> 2) * 0.105]));
+  let padsLit = 0;
+
+  // Stacks. The cones move with the low notes.
+  const cones = [], rings = [];
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const cab = group(null, [side * 4.55, 1.15 + i * 1.32, -1.9]);
+    cab.rotation.y = -side * 0.22;
+    box(cab, [1.75, 1.28, 1.1], black, [0, 0, 0]);
+    for (const x of i === 2 ? [-0.43, 0.43] : [0]) {
+      const r = i === 2 ? 0.34 : 0.53;
+      put(cab, new T.TorusGeometry(r, 0.045, 10, 48), rubber, [x, 0, 0.56]);
+      rings.push(put(cab, new T.TorusGeometry(r + 0.055, 0.009, 6, 56), lit[i % 2], [x, 0, 0.565]));
+      cones.push([put(cab, new T.CylinderGeometry(r, r * 0.36, 0.16, 40, 1, true), new T.MeshStandardMaterial({ color: 0x24292f, roughness: 0.5, metalness: 0.3, side: 2 }), [x, 0, 0.48], [Math.PI / 2, 0, 0]), put(cab, new T.SphereGeometry(r * 0.4, 24, 12, 0, 7, 0, 1.2), steel, [x, 0, 0.32], [Math.PI / 2, 0, 0])]);
+    }
+  }
+
+  // A flight case with tonight's set list on it.
+  const kase = group("diary", [2.9, 0.5, -0.95]);
+  box(kase, [0.95, 0.5, 0.6], black, [0, 0.25, 0]);
+  for (const x of [-0.47, 0.47]) for (const z of [-0.3, 0.3]) box(kase, [0.035, 0.53, 0.035], steel, [x, 0.255, z]);
+  const list = paint(256, 340, (c, w, h) => {
+    c.fillStyle = "#d9dde0";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#101216";
+    c.font = "900 44px Shoulders, sans-serif";
+    c.fillText("TONIGHT", 22, 58);
+    for (let i = 0; i < 8; i++) c.fillRect(22, 92 + i * 28, 90 + ((i * 53) % 110), 6);
+  });
+  put(kase, new T.PlaneGeometry(0.36, 0.48), new T.MeshStandardMaterial({ map: list, color: 0x80868c, roughness: 0.9 }), [-0.12, 0.508, 0], [-Math.PI / 2, 0, 0.14]);
+  box(kase, [0.02, 0.016, 0.3], lit[2], [0.18, 0.512, 0.02], [0, 0.5, 0]);
+
+  // The truss, its moving heads and their beams.
+  const rig = group("lamp", [0, 0, 0]);
+  for (const [y, z] of [[5.75, -1], [5.75, 2.4]]) {
+    for (const [dy, dz] of [[0, 0], [0.3, 0], [0.15, 0.26]]) box(rig, [15, 0.045, 0.045], steel, [0, y + dy, z + dz]);
+    for (let i = 0; i < 30; i++) box(rig, [0.02, 0.36, 0.02], steel, [-7.25 + i * 0.5, y + 0.15, z], [0, 0, i % 2 ? 0.85 : -0.85]);
+  }
+  const shaft = new T.CylinderGeometry(0.05, 0.62, 8, 28, 1, true).translate(0, -4, 0);
+  const beams = Array.from({ length: 12 }, (_, i) => {
+    const head = new T.Group(), color = { value: light[i % 2] };
+    head.position.set(-5.5 + (i % 6) * 2.2, 5.6, i < 6 ? -1 : 2.4);
+    put(head, new T.CylinderGeometry(0.12, 0.15, 0.3, 16), black, [0, 0.05, 0]);
+    put(head, new T.CircleGeometry(0.11, 20), lit[i % 2], [0, -0.105, 0], [Math.PI / 2, 0, 0]);
+    const beam = put(head, shaft, new T.ShaderMaterial({
+      uniforms: { color, power: { value: 0 } }, ...add,
+      vertexShader: "varying vec3 n, v; varying float l; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; l = uv.y; gl_Position = projectionMatrix * p; }",
+      fragmentShader: "varying vec3 n, v; varying float l; uniform vec3 color; uniform float power; void main() { float side = abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(color * pow(side, 2.4) * pow(max(l, 0.), 2.2) * power, 1.); }",
+    }), [0, -0.12, 0]);
+    beam.raycast = () => {};
+    head.userData.pick = "lamp";
+    touch.push(head);
+    scene.add(head);
+    return { head, beam };
+  });
+
+  // Lasers: four fans of thin lines.
+  const FANS = [[-6.6, 6.2, -5.6], [6.6, 6.2, -5.6], [-3.1, 0.62, -5.4], [3.1, 0.62, -5.4]], EACH = 9;
+  const lasers = new T.InstancedMesh(new T.BoxGeometry(0.014, 0.014, 26).translate(0, 0, 13), new T.MeshBasicMaterial({ ...add }), FANS.length * EACH);
+  lasers.frustumCulled = false;
+  for (let i = 0; i < lasers.count; i++) lasers.setColorAt(i, tint);
+  scene.add(lasers);
+
+  // The mirror ball.
+  const ball = group("cat", [0, 5.05, 0.9]);
+  box(ball, [0.012, 0.7, 0.012], steel, [0, 0.72, 0]);
+  const facets = put(ball, new T.SphereGeometry(0.42, 26, 18).toNonIndexed(), glow(`${NOISE}
+    varying vec2 vUv; uniform float time, kick; uniform vec3 a, b, c;
+    void main() {
+      vec2 cell = floor(vUv * vec2(26., 18.)), at = fract(vUv * vec2(26., 18.));
+      float r = hash(cell), on = pow(.5 + .5 * sin(time * (.6 + r) + r * 40.), 9.);
+      vec3 col = mix(mix(a, b, step(.5, r)), vec3(1.), step(.72, r)) * (.07 + on * (1.1 + kick));
+      gl_FragColor = vec4(col * step(.07, at.x) * step(.07, at.y), 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+    }`), [0, 0, 0]);
+  const flecks = new Float32Array(260 * 3);
+  for (let i = 0; i < 260; i++) {
+    const turn = i * 2.39996, up = 1 - (i / 259) * 1.7, r = 5.4;
+    flecks.set([Math.cos(turn) * Math.sqrt(Math.max(0, 1 - up * up)) * r, up * r, Math.sin(turn) * Math.sqrt(Math.max(0, 1 - up * up)) * r], i * 3);
+  }
+  const disc = paint(64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "#fff");
-    g.addColorStop(0.2, "#ffe2a0");
-    g.addColorStop(0.34, "#ffb04d90");
-    g.addColorStop(0.62, "#ff9a3c30");
-    g.addColorStop(1, "#ff9a3c00");
+    g.addColorStop(0.35, "#ffffff88");
+    g.addColorStop(1, "#ffffff00");
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
   });
-  const halo = (positions, size, opacity) => {
-    const points = new T.Points(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(positions, 3)), new T.PointsMaterial({ map: soften, size, opacity, transparent: true, depthWrite: false, blending: 2, toneMapped: false }));
+  const cloud = (positions, size, opacity) => {
+    const geometry = new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(positions, 3));
+    const points = new T.Points(geometry, new T.PointsMaterial({ map: disc, size, opacity, ...add }));
+    points.frustumCulled = false;
     scene.add(points);
     return points;
   };
-  const fairy = halo(spots3, 0.4, 0.95);
-  const spill = halo(spots3, 1.1, 0.3);
-  const lampGlow = halo(Float32Array.of(2.28, 1.23, -1.5), 2.6, 0.55);
-  const dust = halo(Float32Array.from({ length: 105 }, (_, i) => (i % 3 === 0 ? Math.random() * 4.6 - 2 : i % 3 === 1 ? 0.5 + Math.random() * 2.2 : Math.random() * 3 - 1.8)), 0.035, 0.35);
-  scene.add(new T.LineSegments(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(new Float32Array(wire), 3)), new T.LineBasicMaterial({ color: 0x1a120c })));
+  const stars = cloud(flecks, 0.2, 0);
+  stars.position.copy(ball.position);
+  const dust = cloud(Float32Array.from({ length: 240 * 3 }, (_, i) => (Math.random() - 0.5) * [15, 5.5, 12][i % 3] + [0, 3, 2][i % 3]), 0.02, 0.35);
 
-  // Sideboard
-  box(scene, [3.0, 0.52, 0.72], walnut, [-1.25, 0.48, -1.85]);
-  [-2.25, -1.25, -0.25].forEach((x) => {
-    box(scene, [0.94, 0.42, 0.03], teak, [x, 0.48, -1.48]);
-    tube(scene, 0.025, 0.025, 0.04, brass, [x + 0.34, 0.5, -1.45], { turn: [Math.PI / 2, 0, 0] });
-  });
-  [[-2.62, -1.6], [0.12, -1.6], [-2.62, -2.1], [0.12, -2.1]].forEach(([x, z]) => tube(scene, 0.035, 0.022, 0.24, dark, [x, 0.12, z]));
+  // Haze, in a few slow sheets.
+  const fog = Array.from({ length: 6 }, (_, i) => put(scene, new T.PlaneGeometry(9, 4.5), new T.MeshBasicMaterial({ map: disc, color: light[i % 2], opacity: 0.05, ...add }), [-5 + i * 2, 1.1 + (i % 3) * 0.9, -2.6 + i * 0.9]));
 
-  // Radio
-  const radio = group("radio", [-2.02, 0.74, -1.78], 0.12);
-  box(radio, [0.86, 0.5, 0.26], teak, [0, 0.27, 0]);
-  box(radio, [0.8, 0.44, 0.02], cream, [0, 0.27, 0.13]);
-  const dialArt = document.createElement("canvas");
-  dialArt.width = 1024;
-  dialArt.height = 330;
-  const dialMap = new T.CanvasTexture(dialArt);
-  dialMap.colorSpace = T.SRGBColorSpace;
-  const glass = new T.MeshStandardMaterial({ map: dialMap, emissiveMap: dialMap, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.2 });
-  put(radio, new T.PlaneGeometry(0.72, 0.23), glass, [0, 0.35, 0.146], { flat: true });
-  const needle = put(radio, new T.BoxGeometry(0.008, 0.23, 0.004), new T.MeshBasicMaterial({ color: 0xc52e17 }), [0, 0.35, 0.15], { flat: true });
-  const cloth = paint(256, 64, (c, w, h) => {
-    c.fillStyle = "#a98c5e";
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = "#3a2516";
-    for (let x = 3; x < w; x += 6) for (let y = 3; y < h; y += 6) c.fillRect(x, y, 3, 3);
-  });
-  put(radio, new T.PlaneGeometry(0.4, 0.13), mat(0xffffff, { map: cloth }), [0, 0.145, 0.146], { flat: true });
-  const knobs = [-0.3, 0.3].map((x) => {
-    const knob = new T.Group();
-    knob.position.set(x, 0.145, 0.16);
-    radio.add(knob);
-    tube(knob, 0.055, 0.06, 0.05, dark, [0, 0, 0], { turn: [Math.PI / 2, 0, 0] });
-    box(knob, [0.01, 0.045, 0.01], cream, [0, 0.025, 0.028]);
-    return knob;
-  });
-  tube(radio, 0.006, 0.008, 0.8, brass, [0.33, 0.85, -0.08], { turn: [0, 0, -0.35] });
-
-  // Turntable
-  const deck = group("library", [-0.72, 0.74, -1.8]);
-  box(deck, [0.86, 0.13, 0.64], walnut, [0, 0.075, 0]);
-  tube(deck, 0.285, 0.285, 0.03, brass, [-0.09, 0.155, 0]);
-  const platter = new T.Group();
-  platter.position.set(-0.09, 0.178, 0);
-  deck.add(platter);
-  tube(platter, 0.27, 0.27, 0.014, mat(INK, { roughness: 0.3 }), [0, 0, 0]);
-  const grooves = paint(512, 512, (c, w) => {
-    c.fillStyle = "#17120f";
-    c.fillRect(0, 0, w, w);
-    for (let r = 100; r < 252; r += 4) {
-      c.strokeStyle = r % 12 ? "#2b2420" : "#40362f";
-      c.beginPath();
-      c.arc(w / 2, w / 2, r, 0, 7);
-      c.stroke();
-    }
-    c.fillStyle = "#c9882f";
-    c.beginPath();
-    c.arc(w / 2, w / 2, 92, 0, 7);
-    c.fill();
-    c.fillStyle = "#2b1a12";
-    c.font = "bold 34px Oleo, serif";
-    c.textAlign = "center";
-    c.fillText("Nightshift", w / 2, w / 2 - 30);
-    c.fillRect(w / 2 - 60, w / 2 + 34, 120, 4);
-    c.beginPath();
-    c.arc(w / 2, w / 2, 7, 0, 7);
-    c.fill();
-  });
-  put(platter, new T.CircleGeometry(0.268, 64), mat(0xffffff, { map: grooves, roughness: 0.35 }), [0, 0.009, 0], { turn: [-Math.PI / 2, 0, 0], flat: true });
-  // The sleeve of what is playing stands beside the deck, and its picture is on the label.
-  const coverArt = document.createElement("canvas");
-  coverArt.width = coverArt.height = 256;
-  const coverMap = new T.CanvasTexture(coverArt);
-  coverMap.colorSpace = T.SRGBColorSpace;
-  const sleeve = new T.Group();
-  sleeve.position.set(-0.02, 0.97, -2.12);
-  sleeve.rotation.x = -0.2;
-  sleeve.userData.pick = "library";
-  sleeve.visible = false;
-  scene.add(sleeve);
-  put(sleeve, new T.BoxGeometry(0.44, 0.44, 0.012), [cream, cream, cream, cream, mat(0xffffff, { map: coverMap, roughness: 0.6 }), cream], [0, 0, 0]);
-  const label = put(platter, new T.CircleGeometry(0.095, 40), mat(0xffffff, { map: coverMap, roughness: 0.6 }), [0, 0.0105, 0], { turn: [-Math.PI / 2, 0, 0], flat: true });
-  label.visible = false;
-  const arm = new T.Group();
-  arm.position.set(0.32, 0.2, -0.2);
-  deck.add(arm);
-  tube(arm, 0.035, 0.04, 0.08, brass, [0, 0, 0]);
-  tube(arm, 0.008, 0.008, 0.42, cream, [0, 0.03, 0.2], { turn: [Math.PI / 2, 0, 0] });
-  box(arm, [0.04, 0.03, 0.07], ink, [0, 0.02, 0.41]);
-
-  // Speakers
-  const cones = [[-2.84, 0.32], [0.62, -0.18]].map(([x, turn]) => {
-    const speaker = group("library", [x, 0, x > 0 ? -1.85 : -1.05], x > 0 ? turn : 1.2);
-    box(speaker, [0.42, 1.05, 0.36], walnut, [0, 0.54, 0]);
-    box(speaker, [0.36, 0.97, 0.02], dark, [0, 0.54, 0.18]);
-    return [[0.36, 0.14], [0.76, 0.085]].map(([y, r]) => {
-      const cone = new T.Group();
-      cone.position.set(0, y, 0.19);
-      speaker.add(cone);
-      put(speaker, new T.TorusGeometry(r, 0.012, 12, 40), brass, [0, y, 0.193]);
-      put(cone, new T.CylinderGeometry(r, r * 0.35, 0.05, 36, 1, true), mat(0x4c4038, { side: 2 }), [0, 0, 0], { turn: [Math.PI / 2, 0, 0], flat: true });
-      put(cone, new T.SphereGeometry(r * 0.36, 20, 12), cream, [0, 0, -0.02], { flat: true });
-      return cone;
-    });
-  }).flat();
-
-  // Records in a crate
-  const crate = group("library", [-2.25, 0, 0.45], 0.35);
-  [-0.26, 0.26].forEach((z) => [0.1, 0.26].forEach((y) => box(crate, [0.72, 0.12, 0.03], teak, [0, y, z])));
-  [-0.35, 0.35].forEach((x) => [0.1, 0.26].forEach((y) => box(crate, [0.03, 0.12, 0.52], teak, [x, y, 0])));
-  const inks = ["#a63d26", "#24453f", "#d19a3c", "#e6d6b0", "#2d4a6b", "#6f7a3c", "#7a4526"];
-  for (let i = 0; i < 15; i++) {
-    const art = paint(128, 128, (c, w) => {
-      c.fillStyle = inks[i % 7];
-      c.fillRect(0, 0, w, w);
-      c.fillStyle = inks[(i * 3 + 2) % 7];
-      if (i % 3 === 0) for (let y = 0; y < w; y += 32) c.fillRect(0, y, w, 16);
-      else {
-        c.beginPath();
-        c.arc(64, 64, 20 + (i % 4) * 9, 0, i % 3 === 1 ? 7 : Math.PI);
-        c.fill();
-      }
-    });
-    put(crate, new T.BoxGeometry(0.022, 0.46, 0.46), mat(0xffffff, { map: art }), [-0.29 + i * 0.041, 0.29, 0], { turn: [0, 0, -0.1 - (i % 4) * 0.035] });
-  }
-
-  // Stamps on a board
-  const board = group("stamps", [-0.95, 2.2, -2.28]);
-  box(board, [1.65, 0.98, 0.04], teak, [0, 0, 0]);
-  put(board, new T.PlaneGeometry(1.55, 0.88), mat(0xb98d5c, { roughness: 1 }), [0, 0, 0.025], { flat: true });
-  const slots = Array.from({ length: 16 }, (_, i) => {
-    const slot = put(board, new T.PlaneGeometry(0.15, 0.18), mat(0x9c744a, { roughness: 1 }), [-0.62 + (i % 8) * 0.177, i < 8 ? 0.2 : -0.18, 0.03], { turn: [0, 0, Math.sin(i * 9) * 0.07], flat: true });
-    slot.userData.ink = new T.Color(inks[i % 7]);
-    return slot;
-  });
-
-  // Window, city, weather
-  const view = group("window", [hole.x, hole.y, -2.4]);
-  const skyArt = document.createElement("canvas");
-  skyArt.width = 640;
-  skyArt.height = 560;
-  const skyMap = new T.CanvasTexture(skyArt);
-  skyMap.colorSpace = T.SRGBColorSpace;
-  const outside = new T.Mesh(new T.PlaneGeometry(6.2, 5), new T.MeshBasicMaterial({ map: skyMap, toneMapped: false }));
-  outside.position.set(-0.45, -0.32, -1.6);
-  view.add(outside);
-  // Whatever is outside is drawn only where the window opening is.
-  const opening = new T.Mesh(new T.PlaneGeometry(hole.w, hole.h), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: 519, stencilZPass: 7681 }));
-  opening.renderOrder = -2;
-  view.add(opening);
-  const beyond = (thing) => {
-    Object.assign(thing.material, { stencilWrite: true, stencilRef: 1, stencilFunc: 514 });
-    thing.renderOrder = Math.max(thing.renderOrder, -1);
-  };
-  beyond(outside);
-  const frame = (w, h, x, y) => box(view, [w, h, 0.12], cream, [x, y, 0.08]);
-  frame(hole.w + 0.16, 0.09, 0, hole.h / 2);
-  frame(hole.w + 0.16, 0.09, 0, -hole.h / 2);
-  frame(0.09, hole.h, -hole.w / 2, 0);
-  frame(0.09, hole.h, hole.w / 2, 0);
-  frame(0.05, hole.h, 0, 0);
-  frame(hole.w, 0.05, 0, 0.28);
-  box(view, [hole.w + 0.3, 0.06, 0.3], cream, [0, -hole.h / 2 - 0.05, 0.16]);
+  // Rain comes through the lights as thin lines.
   const drops = 260, wet = new Float32Array(drops * 6);
   for (let i = 0; i < drops; i++) {
-    const x = Math.random() * 2.6 - 1.5, y = Math.random() * 2.4 - 1.2, z = -0.2 - Math.random() * 1.2;
-    wet.set([x, y, z, x - 0.012, y + 0.12, z], i * 6);
+    const x = (Math.random() - 0.5) * 15, y = Math.random() * 6.5, z = Math.random() * 9 - 1;
+    wet.set([x, y, z, x + 0.01, y + 0.22, z], i * 6);
   }
-  const rain = new T.LineSegments(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(wet, 3)), new T.LineBasicMaterial({ color: 0xcfe0e4, transparent: true, opacity: 0.5 }));
-  view.add(rain);
-  const bugs = new T.Points(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(Float32Array.from({ length: 54 }, (_, i) => (i % 3 === 0 ? Math.random() * 2.2 - 1.2 : i % 3 === 1 ? -Math.random() * 0.8 : -0.3 - Math.random())), 3)), new T.PointsMaterial({ color: 0xffd66b, size: 0.035, transparent: true }));
-  view.add(bugs);
-  // The carriages slide inside a strip as wide as the view, so none ever shows outside the window.
-  const coaches = paint(2048, 128, (c) => {
-    for (let coach = 0; coach < 4; coach++) {
-      c.fillStyle = "#1a2230";
-      c.fillRect(coach * 510 + 14, 0, 490, 112);
-      c.fillStyle = "#ffcf73";
-      for (let x = 40; x < 460; x += 74) c.fillRect(coach * 510 + 14 + x, 24, 46, 42);
-    }
-  });
-  const train = new T.Mesh(new T.PlaneGeometry(3.9, 0.24), new T.MeshBasicMaterial({ map: coaches, transparent: true, toneMapped: false }));
-  train.position.set(-0.45, -0.62, -1.5);
-  coaches.offset.x = -1;
-  view.add(train);
-  [rain, bugs, train].forEach(beyond);
-  [-1, 1].forEach((side) => {
-    for (let i = 0; i < 5; i++) tube(view, 0.05, 0.06, hole.h + 0.35, brick, [side * (hole.w / 2 + 0.28 - i * 0.075), -0.02, 0.2 + (i % 2) * 0.03]);
-  });
-  tube(view, 0.02, 0.02, hole.w + 0.9, brass, [0, hole.h / 2 + 0.19, 0.2], { turn: [0, 0, Math.PI / 2] });
+  const rain = new T.LineSegments(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(wet, 3)), new T.LineBasicMaterial({ color: 0xbfe4ff, ...add }));
+  rain.frustumCulled = false;
+  scene.add(rain);
+  // The night train is a row of lit windows along the back.
+  const train = new T.Group();
+  for (let i = 0; i < 26; i++) box(train, [0.5, 0.2, 0.02], lit[2], [i * 0.68, 0, 0]);
+  train.position.set(-30, 0.82, -5.7);
+  scene.add(train);
 
-  // Desk under the window
-  const desk = group("diary", [1.7, 0, -1.55]);
-  box(desk, [1.7, 0.06, 0.78], teak, [0, 0.72, 0]);
-  [[-0.77, 0.32], [0.77, 0.32], [-0.77, -0.32], [0.77, -0.32]].forEach(([x, z]) => tube(desk, 0.032, 0.02, 0.7, dark, [x, 0.35, z]));
-  const page = (left) => paint(256, 340, (c, w, h) => {
-    c.fillStyle = "#f1e6cb";
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = "#a9bcb8";
-    for (let y = 50; y < h - 20; y += 24) {
-      c.beginPath();
-      c.moveTo(20, y);
-      c.lineTo(w - 20, y);
-      c.stroke();
-    }
-    if (!left) return;
-    c.strokeStyle = "#27405e";
-    c.lineWidth = 3;
-    for (let y = 46; y < 240; y += 24) {
-      c.beginPath();
-      for (let x = 24; x < 130 + ((y * 37) % 90); x += 4) c.lineTo(x, y - 5 + Math.sin(x * 0.55 + y) * 5);
-      c.stroke();
-    }
+  // The crowd, and one person behind the decks.
+  const people = [];
+  const crowds = [0, 1, 2, 3].map((pose) => {
+    const mesh = new T.InstancedMesh(new T.PlaneGeometry(0.95, 1.9), new T.MeshBasicMaterial({ map: person(pose), side: 2, alphaTest: 0.5 }), 24);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
   });
-  const book = new T.Group();
-  book.position.set(-0.18, 0.76, 0.08);
-  book.rotation.y = 0.12;
-  desk.add(book);
-  box(book, [0.62, 0.02, 0.42], brick, [0, 0, 0]);
-  [-1, 1].forEach((side) => box(book, [0.29, 0.03, 0.39], mat(0xffffff, { map: page(side < 0) }), [side * 0.147, 0.02, 0], { turn: [0, 0, side * -0.04] }));
-  tube(book, 0.008, 0.008, 0.3, ink, [0.18, 0.05, 0.03], { turn: [Math.PI / 2, 0, 0.6] });
-  tube(desk, 0.05, 0.036, 0.11, mat(0xb9682f, { roughness: 0.15 }), [0.34, 0.81, 0.18]);
-  const steam = [0, 1, 2].map((n) => {
-    const puff = put(desk, new T.SphereGeometry(0.03, 12, 8), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false }), [0.34, 0.9 + n * 0.08, 0.18], { flat: true });
-    puff.receiveShadow = false;
-    return puff;
-  });
-  const lampBase = group("lamp", [2.28, 0.75, -1.7]);
-  tube(lampBase, 0.09, 0.11, 0.03, brass, [0, 0.015, 0]);
-  tube(lampBase, 0.012, 0.012, 0.42, brass, [0, 0.22, 0]);
-  const shade = mat(0xf2d9a0, { emissive: 0xffb04d, emissiveIntensity: 0.9, side: 2 });
-  put(lampBase, new T.CylinderGeometry(0.1, 0.2, 0.22, 36, 1, true), shade, [0, 0.48, 0], { flat: true });
-  const stool = new T.Group();
-  stool.position.set(1.55, 0, -0.65);
-  scene.add(stool);
-  tube(stool, 0.21, 0.21, 0.07, brick, [0, 0.46, 0]);
-  [0, 2.1, 4.2].forEach((a) => tube(stool, 0.022, 0.018, 0.44, dark, [Math.cos(a) * 0.14, 0.22, Math.sin(a) * 0.14]));
-
-  // Fan, plant, shelf, cat
-  const fan = group("fan", [2.72, 0, 0.35], -0.75);
-  tube(fan, 0.2, 0.22, 0.04, cream, [0, 0.02, 0]);
-  tube(fan, 0.018, 0.022, 1.1, cream, [0, 0.58, 0]);
-  tube(fan, 0.07, 0.07, 0.16, cream, [0, 1.18, -0.04], { turn: [Math.PI / 2, 0, 0] });
-  [0.27, 0.18, 0.09].forEach((r) => put(fan, new T.TorusGeometry(r, 0.006, 8, 48), brass, [0, 1.18, 0.11]));
-  const blades = new T.Group();
-  blades.position.set(0, 1.18, 0.07);
-  fan.add(blades);
-  [0, 2.094, 4.189].forEach((a) => put(blades, new T.SphereGeometry(0.11, 20, 10), mat(0x3f7168), [Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0], { size: [1, 0.62, 0.08], turn: [0.3, 0, a] }));
-
-  const plant = new T.Group();
-  plant.position.set(-2.7, 0, -0.15);
-  scene.add(plant);
-  tube(plant, 0.17, 0.13, 0.3, brick, [0, 0.15, 0]);
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.4, lean = 0.25 + (i % 4) * 0.17;
-    put(plant, new T.SphereGeometry(0.1, 14, 8), mat(i % 2 ? 0x54803f : 0x3d6a3a), [Math.cos(a) * lean * 0.55, 0.62 + (i % 5) * 0.12, Math.sin(a) * lean * 0.55], { size: [0.55, 2.6, 0.16], turn: [Math.sin(a) * lean, -a, -Math.cos(a) * lean] });
+  for (let i = 0; i < 96; i++) {
+    const row = Math.floor(i / 12);
+    people.push({ mesh: crowds[(i * 7 + row) % 4], at: 0, x: -6.2 + (i % 12) * 1.13 + (Math.random() - 0.5) * 0.7, z: 0.7 + row * 0.78 + Math.random() * 0.6, tall: 0.86 + Math.random() * 0.18, off: Math.random(), hop: Math.random() });
   }
-  [1.55, 2.2].forEach((y, row) => {
-    box(scene, [0.3, 0.04, 1.7], teak, [-2.95, y, 0.55]);
-    let z = -0.2;
-    for (let i = 0; i < 17 && z < 1.3; i++) {
-      const w = 0.045 + ((i * 7 + row) % 4) * 0.014, h = 0.28 + ((i * 5 + row) % 4) * 0.045;
-      if ((i + row * 3) % 9 !== 7) box(scene, [0.2, h, w], mat(new T.Color(inks[(i * 3 + row) % 7])), [-2.95, y + h / 2 + 0.02, z]);
-      z += w + 0.012;
-    }
-  });
-  const cat = group("cat", [0.75, 0.03, 0.95], 0.6);
-  const fur = mat(0xc9803a, { roughness: 1 }), belly = mat(0xefe0c2, { roughness: 1 });
-  const body = put(cat, new T.SphereGeometry(0.2, 32, 20), fur, [0, 0.12, 0], { size: [1.35, 0.68, 0.95] });
-  const head = new T.Group();
-  head.position.set(0.23, 0.13, 0.1);
-  cat.add(head);
-  put(head, new T.SphereGeometry(0.105, 28, 18), fur, [0, 0, 0], { size: [1, 0.86, 0.95] });
-  put(head, new T.SphereGeometry(0.045, 16, 10), belly, [0.045, -0.025, 0.075]);
-  [[-0.035, 0.07], [0.075, 0.02]].forEach(([x, z]) => put(head, new T.CylinderGeometry(0.001, 0.036, 0.07, 4), fur, [x, 0.095, z - 0.03]));
-  put(cat, new T.TorusGeometry(0.2, 0.032, 12, 30, 3.3), fur, [0.02, 0.045, 0.05], { turn: [Math.PI / 2, 0, -0.5] });
+  for (const mesh of crowds) people.filter((p) => p.mesh === mesh).forEach((p, n) => mesh.setColorAt((p.at = n), tint.setScalar(0.09 / (p.z + 0.4)))); // the light is on the stage, so the back rows are darkest
+  const jockey = put(scene, new T.PlaneGeometry(1, 2), new T.MeshBasicMaterial({ map: person(0), color: 0x8a97a4, alphaTest: 0.5 }), [0.1, 1.35, -2.05]);
 
-  // Light
-  const soft = new T.HemisphereLight(0x9fb8c4, 0x5a3a24, 0.7);
-  const moon = new T.DirectionalLight(0xa9c4e6, 1.2);
-  moon.position.set(3.6, 5.2, 5);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(2048, 2048);
-  Object.assign(moon.shadow.camera, { left: -5, right: 5, top: 5, bottom: -4, far: 16 });
-  moon.shadow.bias = -0.0006;
-  moon.shadow.normalBias = 0.03;
-  moon.shadow.radius = 5;
-  const lamp = new T.PointLight(0xffa850, 7, 7, 1.7);
-  lamp.position.set(2.24, 1.35, -1.45);
-  const glow = new T.PointLight(0xffb95e, 0, 2.6, 1.6);
-  glow.position.set(-1.95, 1.15, -1.15);
-  const corner = new T.PointLight(0xff9c4a, 5, 6, 1.7);
-  corner.position.set(-1.6, 2.6, 0.9);
-  scene.add(soft, moon, lamp, glow, corner);
+  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 });
+  const composer = new T.EffectComposer(renderer, target);
+  const bloom = new T.UnrealBloomPass(new T.Vector2(1, 1), 0.34, 0.45, 0.5);
+  composer.addPass(new T.RenderPass(scene, camera));
+  composer.addPass(bloom);
+  composer.addPass(new T.OutputPass());
 
-  const now = { view: "room", playing: false, radio: false, needle: 3, volume: 70, rain: 0, fan: 0, crickets: 0, train: 0, lamp: true, sky: "" };
-  let bands = () => null;
-  const eye = new T.Vector3(...VIEWS.room[0]), aim = new T.Vector3(...VIEWS.room[1]), wantEye = eye.clone(), wantAim = aim.clone();
-  const lean = new T.Vector2();
-  const look = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, z: 1 }; // wanted turn, then the turn shown
-  let spin = 0, last = 0, awake = 0, purr = 0, slow = 0, sharp = Math.min(devicePixelRatio, 1.75);
-
-  function sky(name) {
-    now.sky = name;
-    const c = skyArt.getContext("2d"), [top, low] = SKY[name], bright = name === "day" || name === "dawn";
-    const fade = c.createLinearGradient(0, 0, 0, 420);
-    fade.addColorStop(0, top);
-    fade.addColorStop(1, low);
-    c.fillStyle = fade;
-    c.fillRect(0, 0, 640, 560);
-    let seed = 7;
-    const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    if (!bright) {
-      c.fillStyle = "#f6ecd2";
-      for (let i = 0; i < 60; i++) c.fillRect(roll() * 640, roll() * 260, 1.6, 1.6);
-    }
-    c.fillStyle = bright ? "#fff3cf" : "#f3e6c4";
-    c.beginPath();
-    c.arc(505, 92, 24, 0, 7);
-    c.fill();
-    [[0.55, 250, 130], [0.8, 310, 160], [1, 380, 180]].forEach(([deep, y, tall], row) => {
-      for (let x = -20; x < 640; ) {
-        const w = 34 + roll() * 46, h = tall * (0.35 + roll() * 0.65), shade = bright ? [142, 164, 170] : [34, 48, 72];
-        c.fillStyle = `rgb(${shade.map((v) => v * (1.25 - deep * 0.6)).join(",")})`;
-        c.fillRect(x, y + tall - h, w, 600);
-        if (row === 2 && roll() > 0.6) c.fillRect(x + w / 2 - 8, y + tall - h - 16, 16, 16);
-        c.fillStyle = bright ? "#eef3ee" : "#ffcf7a";
-        for (let i = x + 6; i < x + w - 7; i += 11) for (let j = y + tall - h + 9; j < 560; j += 15) if (roll() < (bright ? 0.35 : name === "late" ? 0.1 : 0.32)) c.fillRect(i, j, 5, 7);
-        x += w + roll() * 5;
-      }
-    });
-    skyMap.needsUpdate = true;
-    moon.color.set(bright ? 0xfff0d8 : name === "dusk" ? 0xffb98a : 0xa9c4e6);
-    moon.intensity = bright ? 2.4 : name === "dusk" ? 1.7 : 1.2;
-    soft.intensity = bright ? 1.7 : name === "dusk" ? 1.1 : 0.8;
-    wake(true);
-  }
-  function dial(names, lit) {
+  function dial(names, on) {
     const c = dialArt.getContext("2d");
-    c.fillStyle = lit ? "#f6c56c" : "#1c3b34";
-    c.fillRect(0, 0, 1024, 330);
-    c.fillStyle = lit ? "#2a1710" : "#f0dba6";
-    for (let i = 0; i <= 50; i++) c.fillRect(12 + i * 20, 14, 3, i % 5 ? 16 : 34);
-    c.font = "600 27px Jost, sans-serif";
-    names.slice(0, 16).forEach((name, i) => c.fillText(name.slice(0, 15), 14 + ((i + 0.5) / names.length) * 850, 96 + (i % 4) * 66));
+    c.fillStyle = "#040608";
+    c.fillRect(0, 0, 1536, 384);
+    c.fillStyle = on ? "#ffb52e" : "#6f8794";
+    for (let i = 0; i <= 100; i++) c.fillRect(18 + i * 15, 16, 3, i % 5 ? 16 : 40);
+    c.font = "800 46px Shoulders, sans-serif";
+    names.slice(0, 16).forEach((name, i) => c.fillText(name.slice(0, 14).toUpperCase(), 18 + ((i + 0.5) / names.length) * 1270, 118 + (i % 4) * 76));
     dialMap.needsUpdate = true;
-    glass.emissiveIntensity = lit ? 0.38 : 0.12;
-    glow.intensity = lit ? 0.7 : 0;
+    dialFace.material.color.setScalar(on ? 0.9 : 0.75);
     wake();
   }
 
+  const eye = new T.Vector3(...VIEWS.room[0]), aim = new T.Vector3(...VIEWS.room[1]), wantEye = eye.clone(), wantAim = aim.clone();
+  const look = { x: 0, y: 0, z: 1, yaw: 0, pitch: 0, zoom: 1 }, lean = new T.Vector2();
+  function fit() {
+    renderer.setPixelRatio(sharp);
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    composer.setPixelRatio(sharp);
+    composer.setSize(canvas.clientWidth, canvas.clientHeight);
+  }
+  let placed = false;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(sharp);
-    renderer.setSize(w, h, false);
+    fit();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     go(now.view);
-    if (!eye.userSet) {
+    if (!placed) {
       eye.copy(wantEye);
       aim.copy(wantAim);
-      eye.userSet = true;
+      placed = true;
     }
-    wake(true);
   }
   function go(name) {
     now.view = VIEWS[name] ? name : "room";
     const [from, to] = VIEWS[now.view];
     wantAim.set(...to);
     // Step back on narrow screens until the whole subject fits.
-    const back = Math.max(1, (now.view === "room" ? 1.36 : 1.05) / camera.aspect);
+    const back = Math.max(1, (now.view === "room" ? 0.8 : 1.05) / camera.aspect);
     Object.assign(look, { yaw: 0, pitch: 0, zoom: 1 });
     wantEye.set(...from).sub(wantAim).multiplyScalar(back ** 0.92).add(wantAim);
     wake();
   }
-  function wake(shadows) {
-    if (shadows) renderer.shadowMap.needsUpdate = true;
+  function wake() {
     awake = performance.now() + 1600;
     if (!last) {
       last = performance.now();
       requestAnimationFrame(tick);
     }
   }
-  const busy = () => !calm && (now.playing || now.rain || now.fan || now.crickets || now.train || purr > 0);
 
   const at = new T.Vector3(), side = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
+  let spin = 0, beat = 0, punch = 0, blink = 0, run = 0, odd = false;
   function tick(time) {
     const step = Math.min(0.05, (time - last) / 1000 || 0.016);
-    // A weak graphics chip gets fewer pixels, not fewer frames.
-    slow = step > 0.024 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 40 && sharp > 0.8) {
-      sharp = Math.max(0.8, sharp * 0.8);
+    // Between songs the club idles, at half the frames.
+    odd = !odd;
+    if (odd && !now.playing && time > awake) return requestAnimationFrame(tick);
+    // A weak graphics chip gets fewer pixels first, then no bloom.
+    slow = step > 0.036 ? slow + 1 : Math.max(0, slow - 2);
+    if (slow > 30) {
+      if (sharp > 0.9) sharp = Math.max(0.9, sharp * 0.8);
+      else bloom.enabled = false;
       slow = 0;
-      renderer.setPixelRatio(sharp);
-      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+      fit();
     }
     last = time;
-    const ease = calm ? 1 : 1 - Math.exp(-step * 4.2);
+    const ease = calm ? 1 : 1 - Math.exp(-step * 3.4);
     eye.lerp(wantEye, ease);
     aim.lerp(wantAim, ease);
     look.x += (look.yaw - look.x) * ease * 1.6;
     look.y += (look.pitch - look.y) * ease * 1.6;
     look.z += (look.zoom - look.z) * ease * 1.6;
+
+    // The beat: measured when the browser can hear the record, kept at the music's usual pace when it cannot.
+    const heard = calm ? null : bands(), live = now.playing && !calm ? 1 : 0;
+    beat += step * (now.tempo / 60) * live;
+    const pulse = heard ? Math.max(0, heard[0] - 0.35) * 1.5 : live * Math.exp(-(beat % 1) * 4.5);
+    const high = heard ? heard[1] : live * 0.5 * Math.exp(-((beat * 2 + 0.5) % 1) * 5);
+    punch += (pulse - punch) * (pulse > punch ? 0.7 : 1 - Math.exp(-step * 9));
+    blink += (punch - blink) * (1 - Math.exp(-step * 7)); // the lights follow slower than the cones, so nothing strobes
+    u.level.value += (live - u.level.value) * ease * 0.6;
+    const level = u.level.value, on = bright ? 1 : 0;
+    if (!calm) run += step * (0.22 + level * 0.9 + punch * 1.1);
+    u.time.value = run * 1.6;
+    u.run.value = run;
+    u.kick.value = blink;
+    u.high.value = high;
+
     at.copy(eye).sub(aim).multiplyScalar(look.z).applyAxisAngle(UP, look.x);
     at.applyAxisAngle(side.set(at.z, 0, -at.x).normalize(), -look.y);
     camera.position.copy(aim).add(at);
     if (!calm) {
       const far = eye.distanceTo(aim) * 0.05;
-      camera.position.x += lean.x * far;
-      camera.position.y -= lean.y * far * 0.6;
+      camera.position.x += lean.x * far * 2 + (now.view === "room" ? Math.sin(run * 0.35) * 0.55 : 0);
+      camera.position.y += -lean.y * far * 0.6 + punch * 0.025;
+      camera.position.z -= now.view === "room" ? punch * 0.1 : 0;
     }
     camera.lookAt(aim);
 
-    spin += ((now.playing && !now.radio ? 3.49 : 0) - spin) * ease; // 33 turns a minute
-    platter.rotation.y -= spin * step;
-    arm.rotation.y += ((now.playing && !now.radio ? -0.62 : 0.05) - arm.rotation.y) * ease;
-    needle.position.x += (-0.345 + (now.needle / 100) * 0.69 - needle.position.x) * ease;
-    knobs[0].rotation.z = -((now.volume - 50) / 50) * 2.3;
-    knobs[1].rotation.z = -(now.needle / 100) * 12;
-    if (!calm) {
-      const heard = bands();
-      cones.forEach((cone, i) => (cone.position.z = 0.19 + (heard ? heard[i % 2] * 0.035 : 0)));
-      fairy.material.opacity = 0.75 + Math.sin(time / 1300) * 0.1 + (heard ? heard[0] * 0.5 : 0);
-      spill.material.opacity = 0.3 + (heard ? heard[0] * 0.3 : 0);
-      fairy.material.size = 0.4 + (heard ? heard[0] * 0.16 : 0);
-      dust.position.set(Math.sin(time / 7000) * 0.25, Math.sin(time / 5200) * 0.12, Math.cos(time / 8000) * 0.2);
-      blades.rotation.z -= now.fan * step * 22;
-      rain.visible = now.rain > 0;
-      if (rain.visible) {
-        rain.material.opacity = 0.2 + now.rain * 0.5;
-        for (let i = 0; i < drops; i++) {
-          const fall = (3 + (i % 5) * 0.35) * step, low = wet[i * 6 + 1] - fall < -1.2 ? 2.4 : 0;
-          wet[i * 6 + 1] += low - fall;
-          wet[i * 6 + 4] += low - fall;
+    wash.forEach((lamp, n) => (lamp.intensity = (12 + blink * 16) * (0.45 + level * 0.55) * (n < 2 ? on * 0.8 + 0.2 : 1)));
+    for (let i = 0; i < 20; i++) {
+      const chase = 0.5 + 0.5 * Math.cos((i >> 1) * 0.7 - run * 3);
+      tubes.setColorAt(i, tint.copy(light[(i >> 1) % 3 === 2 ? 2 : i % 2]).multiplyScalar(on * (0.05 + chase ** 6 * (0.3 + level * 0.9) + blink * 0.2) + 0.015));
+    }
+    tubes.instanceColor.needsUpdate = true;
+    beams.forEach(({ head, beam }, i) => {
+      const n = i % 6, turn = run * (i < 6 ? 0.8 : 0.62);
+      head.rotation.set((i < 6 ? -0.5 : 0.35) + Math.sin(turn + n * 0.6) * 0.42, 0, Math.sin(turn * 0.8 + n * 1.05) * 0.62 - (n - 2.5) * 0.09);
+      beam.material.uniforms.power.value = on * haze * (0.16 + level * 0.1 + blink * (n % 2 === Math.floor(beat) % 2 ? 0.45 : 0.08));
+    });
+    const close = now.view === "library" || now.view === "stamps";
+    lasers.visible = bright;
+    if (bright) {
+      FANS.forEach(([x, y, z], f) => {
+        const high = f < 2, way = f % 2 ? -1 : 1, open = 0.05 + (0.07 + 0.045 * Math.sin(run * 0.7 + f)) * (0.55 + level * 0.6);
+        for (let i = 0; i < EACH; i++) {
+          const n = i - (EACH - 1) / 2, k = f * EACH + i;
+          spare.position.set(x, y, z);
+          spare.rotation.set((high ? 0.2 : -0.3) + Math.sin(run * 0.9 + f * 1.7) * (high ? 0.12 : 0.16) + n * open * 0.35 * Math.sin(run * 0.5 + f), (high ? way * 0.42 : way * -0.05) + n * open * 1.7 + Math.sin(run * 0.6 + f * 2) * 0.16, 0, "YXZ");
+          spare.scale.setScalar(high || !close ? 1 : 0); // none through the lens up at the decks
+          spare.updateMatrix();
+          lasers.setMatrixAt(k, spare.matrix);
+          lasers.setColorAt(k, tint.copy(light[high ? 0 : 1]).multiplyScalar(0.2 + level * 0.2 + blink * 0.45));
         }
-        rain.geometry.attributes.position.needsUpdate = true;
-      }
-      bugs.visible = now.crickets > 0;
-      bugs.material.opacity = 0.35 + Math.sin(time / 420) * 0.35;
-      bugs.position.x = Math.sin(time / 1900) * 0.09;
-      if (now.train || coaches.offset.x > -1) coaches.offset.x = coaches.offset.x > 1.2 ? -1 : coaches.offset.x + step * 0.42;
-      train.visible = coaches.offset.x > -1;
-      steam.forEach((puff, n) => {
-        const life = (time / 2600 + n / 3) % 1;
-        puff.position.set(0.34 + Math.sin(life * 5 + n) * 0.02, 0.88 + life * 0.26, 0.18);
-        puff.scale.setScalar(0.5 + life);
-        puff.material.opacity = 0.16 * (1 - life);
       });
-      purr = Math.max(0, purr - step);
-      body.scale.y = 0.68 + Math.sin(time / 900) * 0.018 + (purr ? Math.sin(time / 18) * 0.006 : 0);
-      head.rotation.y += ((purr ? -0.5 : 0) - head.rotation.y) * ease;
-    } else rain.visible = bugs.visible = false;
+      spare.rotation.set(0, 0, 0, "XYZ");
+      lasers.instanceMatrix.needsUpdate = lasers.instanceColor.needsUpdate = true;
+    }
 
-    renderer.render(scene, camera);
+    const inFront = now.view === "room" || now.view === "window" || close;
+    for (const mesh of crowds) mesh.visible = inFront;
+    const deep = camera.aspect < 1 ? 1.6 : 1;
+    for (const p of people) {
+      const jump = live * Math.abs(Math.sin((beat + p.off * 0.12) * Math.PI)) * (0.05 + p.hop * 0.13);
+      spare.position.set(p.x + Math.sin(run * 0.8 + p.off * 6) * 0.05, p.tall * 0.95 - 0.12 + (heard ? punch * 0.12 * (0.5 + p.hop) : jump), p.z * deep);
+      spare.rotation.z = Math.sin(run * 1.3 + p.off * 6) * 0.05;
+      spare.scale.set(p.off > 0.5 ? p.tall : -p.tall, p.tall, 1).multiplyScalar(close || p.z * deep < camera.position.z - 2.8 ? 1 : 0);
+      spare.updateMatrix();
+      p.mesh.setMatrixAt(p.at, spare.matrix);
+    }
+    spare.rotation.z = 0;
+    for (const mesh of crowds) mesh.instanceMatrix.needsUpdate = true;
+    jockey.visible = !close;
+    jockey.position.y = 1.35 + punch * 0.05;
+    jockey.rotation.z = Math.sin(run * 1.2) * 0.03;
+
+    spin += ((live && !now.radio ? 3.49 : 0) - spin) * ease; // 33 turns a minute
+    platters.forEach(({ platter, arm }, n) => {
+      platter.rotation.y -= spin * step * (n ? 0.98 : 1);
+      arm.rotation.y += ((now.playing && !now.radio ? 0.62 : 0.02) - arm.rotation.y) * ease;
+    });
+    needle.position.x += (-1.6 + (now.needle / 100) * 3.2 - needle.position.x) * ease;
+    knobs.forEach((knob, i) => (knob.rotation.y = -((now.volume - 50) / 50) * 2.2 + i * 0.4));
+    slides.forEach((slide, i) => (slide.position.z = -0.34 + (now.volume / 100) * 0.18 - (i === 1 ? high * 0.03 : 0)));
+    cones.forEach(([cone, cap]) => {
+      cone.position.z = 0.48 + punch * 0.09;
+      cap.position.z = 0.32 + punch * 0.12;
+    });
+    rings.forEach((ring) => ring.scale.setScalar(1 + punch * 0.05));
+    lit.forEach((material, n) => material.color.copy(light[n]).multiplyScalar(0.55 + blink * 0.9));
+    pads.forEach((pad, i) => i < padsLit && pad.material.color.copy(light[i % 3]).multiplyScalar(0.6 + 0.4 * Math.sin(run * 4 + i) + blink * 0.5));
+
+    ballSpin = Math.max(0, ballSpin - step);
+    facets.rotation.y += step * (calm ? 0 : 0.35 + Math.min(1, ballSpin) * 2);
+    stars.rotation.y = facets.rotation.y * 0.5;
+    stars.material.opacity += ((ballSpin > 0 ? 0.95 : 0.13 + level * 0.1) - stars.material.opacity) * ease;
+    dust.position.set(Math.sin(run * 0.3) * 0.5, Math.sin(run * 0.23) * 0.3, Math.cos(run * 0.2) * 0.4);
+    fog.forEach((sheet, i) => {
+      sheet.position.x = -5 + i * 2 + Math.sin(run * 0.16 + i * 1.7) * 1.6;
+      sheet.material.opacity = (0.014 + blink * 0.016) * haze;
+    });
+    rain.visible = now.rain > 0;
+    if (rain.visible && !calm) {
+      rain.material.opacity = 0.12 + now.rain * 0.4;
+      for (let i = 0; i < drops; i++) {
+        const fall = (6 + (i % 5) * 0.6) * step, reset = wet[i * 6 + 1] < fall ? 6.5 : 0;
+        wet[i * 6 + 1] += reset - fall;
+        wet[i * 6 + 4] += reset - fall;
+      }
+      rain.geometry.attributes.position.needsUpdate = true;
+    }
+    if (!calm && (now.train || train.position.x > -30)) train.position.x = train.position.x > 14 ? -30 : train.position.x + step * 9;
+
+    if (bloom.enabled) composer.render(step);
+    else renderer.render(scene, camera);
     if (now.view === "room") {
-      const w = canvas.clientWidth, h = canvas.clientHeight, placed = [];
+      const w = canvas.clientWidth, h = canvas.clientHeight, taken = [];
       for (const [name, spot] of Object.entries(SPOTS)) {
         at.set(...spot).project(camera);
-        const x = ((at.x + 1) / 2) * w, wide = spots[name].offsetWidth, tall = spots[name].offsetHeight;
-        let y = ((1 - at.y) / 2) * h;
+        const wide = spots[name].offsetWidth, tall = spots[name].offsetHeight;
+        const x = Math.min(w - wide / 2 - 8, Math.max(wide / 2 + 8, ((at.x + 1) / 2) * w));
+        let y = Math.max(tall + 4, ((1 - at.y) / 2) * h);
         // A label that would cover another moves above or below it.
-        for (const o of placed) if (Math.abs(o.x - x) < (o.wide + wide) / 2 + 4 && Math.abs(o.y - y) < tall + 4) y = o.y + (y < o.y ? -1 : 1) * (tall + 4);
-        placed.push({ x, y, wide });
+        for (const o of taken) if (Math.abs(o.x - x) < (o.wide + wide) / 2 + 4 && Math.abs(o.y - y) < tall + 4) y = o.y + (y < o.y ? -1 : 1) * (tall + 4);
+        taken.push({ x, y, wide });
         spots[name].style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       }
     }
-    if (!document.hidden && (time < awake || busy())) requestAnimationFrame(tick);
+    if (!document.hidden && canvas.clientWidth && (time < awake || !calm)) requestAnimationFrame(tick);
     else last = 0;
   }
 
@@ -634,7 +572,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
     const area = canvas.getBoundingClientRect();
     spot.set(((event.clientX - area.left) / area.width) * 2 - 1, 1 - ((event.clientY - area.top) / area.height) * 2);
     ray.setFromCamera(spot, camera);
-    for (let thing = ray.intersectObjects(scene.children, true)[0]?.object; thing; thing = thing.parent) if (thing.userData.pick) return thing.userData.pick;
+    for (let thing = ray.intersectObjects(touch, true)[0]?.object; thing; thing = thing.parent) if (thing.userData.pick) return thing.userData.pick;
   };
   let drag = null, moved = 0;
   const fingers = new Map();
@@ -675,7 +613,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
   canvas.addEventListener("click", (event) => {
     if (moved > 8) return;
     const name = under(event);
-    if (name === "cat") purr = 3;
+    if (name === "cat") ballSpin = 9;
     if (name) pick(name);
     wake();
   });
@@ -690,34 +628,35 @@ export function createRoom(canvas, spots, { pick, calm }) {
   size();
 
   return {
-    go, sky, dial,
+    go, dial,
     listen: (read) => (bands = read),
+    sky(name) {
+      haze = HAZE[name];
+      wake();
+    },
     set(next) {
       Object.assign(now, next);
-      if ("lamp" in next) {
-        lamp.intensity = next.lamp ? 7 : 0;
-        corner.intensity = next.lamp ? 5 : 1.2;
-        lampGlow.visible = next.lamp;
-        shade.emissiveIntensity = next.lamp ? 0.9 : 0.02;
-      }
+      if ("lamp" in next) bright = next.lamp;
       wake();
     },
     paint(name) {
-      wall.color.set({ green: 0x2f5a52, indigo: 0x4f6a9c, ochre: 0xb98238, plum: 0x7a3a2c }[name]);
+      LOOKS[name].forEach((hex, n) => light[n].set(hex));
+      wash.forEach((lamp, n) => lamp.color.copy(light[n % 2]));
+      fog.forEach((sheet, n) => sheet.material.color.copy(light[n % 2]));
       wake();
     },
     sleeve(url, title) {
       const c = coverArt.getContext("2d");
       const done = () => {
         coverMap.needsUpdate = true;
-        sleeve.visible = label.visible = true;
-        wake(true);
+        wallLook.has.value = 1;
+        wake();
       };
-      c.fillStyle = inks[title.length % 6];
+      c.fillStyle = "#0b0e12";
       c.fillRect(0, 0, 256, 256);
-      c.fillStyle = title.length % 6 === 3 ? "#2a1710" : "#f4ead2";
-      c.font = "700 40px Oleo, serif";
-      title.split(" ").slice(0, 5).forEach((word, i) => c.fillText(word.slice(0, 11), 20, 56 + i * 44));
+      c.fillStyle = "#f2f5f7";
+      c.font = "900 58px Shoulders, sans-serif";
+      title.toUpperCase().split(" ").slice(0, 4).forEach((word, i) => c.fillText(word.slice(0, 10), 16, 64 + i * 56));
       done();
       if (!url) return;
       const picture = new Image();
@@ -730,7 +669,7 @@ export function createRoom(canvas, spots, { pick, calm }) {
       picture.src = url;
     },
     stamps(count) {
-      slots.forEach((slot, i) => slot.material.color.copy(i < count ? slot.userData.ink : new T.Color(0x9c744a)));
+      padsLit = count;
       wake();
     },
   };

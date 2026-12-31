@@ -87,7 +87,7 @@ export function roman(asked) {
 }
 const kept = new WeakMap();
 const face = (it) => {
-  if (!kept.has(it)) kept.set(it, [` ${plain(it.title)} `, ` ${plain(`${it.by ?? ""} ${it.also ?? ""} ${it.mood ?? ""} ${it.place ?? ""}`)} `]);
+  if (!kept.has(it)) kept.set(it, [` ${plain(it.title)} `, ` ${plain(`${it.by ?? ""} ${it.also ?? ""} ${it.mood ?? ""} ${it.genre ?? ""} ${it.place ?? ""}`)} `]);
   return kept.get(it);
 };
 /** How many letters apart two words are, giving up past `most`. */
@@ -159,12 +159,12 @@ export function dice(seed) {
   };
 }
 /** What to play next: moods played most and lately, the hour, some luck, and never what was just heard. */
-export function suggest(items, { heard = {}, recent = [], sky = "night", seed = 1, most = 12 }) {
+export function suggest(items, { heard = {}, recent = [], sky = "night", seed = 1, most = 12, alike = most / 2 }) {
   const total = Object.values(heard).reduce((a, b) => a + b, 0), done = new Set(recent), roll = dice(seed), used = {}, out = [];
   const scored = items.filter((it) => !it.long && !done.has(key(it))).map((it) => [(total ? (3 * (heard[it.mood] ?? 0)) / total : 0) + (HOURS[sky].includes(it.mood) ? (total ? 0.5 : 1.2) : 0) + roll() * 1.1, it]).sort((a, b) => b[0] - a[0]);
   for (const [, it] of scored) {
     // Never one maker or one mood all the way down.
-    if ((used[it.by] = (used[it.by] ?? 0) + 1) > 2 || (used[it.mood] = (used[it.mood] ?? 0) + 1) > most / 2) continue;
+    if ((used[it.by] = (used[it.by] ?? 0) + 1) > 2 || (used[it.mood] = (used[it.mood] ?? 0) + 1) > alike) continue;
     if (out.push(it) === most) break;
   }
   return out;

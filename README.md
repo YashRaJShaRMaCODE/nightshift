@@ -6,7 +6,7 @@ A listening room for the late hours, in the browser: https://yashrajsharmacode.g
 
 Everything in the room is a control.
 
-- **Records**: over 12,000 songs from the official channels of the labels, sorted from old Hindi and ghazal to lo-fi and live sessions, with picks that learn from what you play. Free albums play from start to end, and the speakers move to their sound.
+- **Records**: over 13,000 songs from the official channels of the labels, sorted from old Hindi and ghazal to lo-fi and live sessions, with picks that learn from what you play. Free albums play from start to end, and the speakers move to their sound. "No adverts" keeps to free albums and live radio.
 - **Radio**: a dial with static between the stations, a band for each kind of music, and search across the world's stations.
 - **Window**: rain, a fan, crickets and a passing train, any hour of the day outside, and a sleep timer.
 - **Diary**: write down the night with what was playing, and send one page to a friend as a link.

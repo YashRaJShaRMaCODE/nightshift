@@ -140,7 +140,10 @@ function play(it, among = [it]) {
   keep();
   $("screen").hidden = it.kind !== "song";
   become("waiting");
-  if (it.kind === "song") sing(turn);
+  if (it.kind === "song") {
+    sing(turn);
+    patience = setTimeout(() => turn === turnNo && draw((slow = turn)), 8000);
+  }
   else if (it.kind === "station") {
     const spot = dial().findIndex((s) => key(s) === key(it));
     if (spot >= 0 && key(tuned()) !== key(it)) needle(place(spot, dial().length));
@@ -270,7 +273,8 @@ function step(by) {
   const it = queue[at + by];
   if (it) return play(it, queue);
   if (by < 0) return play(current, queue);
-  // The list ran out: carry on with something that fits.
+  // The list ran out: carry on with something that fits, and stay free of adverts if this was.
+  if (current.kind === "track") return free();
   const more = follow(12);
   if (more.length) play(more[0], more);
   else become("off");
@@ -282,19 +286,31 @@ function follow(most) {
   return [...same, ... suggest(library.songs, { heard: { ...moodCounts(), ...(current.mood && { [current.mood]: 20 }) }, recent: kept.recent.map(key), sky: skyNow(), seed: Date.now(), most: most * 2 }).filter((s) => !same.includes(s))].slice(0, most);
 }
 const next = () => step(1);
+/** Two tracks each from a few free records: no YouTube, so no adverts. */
+async function free() {
+  measure(); // while the click still counts, so the browser lets sound start
+  const turn = turnNo, taste = moodCounts(), done = kept.recent.map((r) => r.id);
+  const some = library.records.filter((r) => !done.includes(r.id)).map((r) => [Math.random() * (2 + Math.min(4, taste[r.mood] ?? 0)), r]).sort((a, b) => b[0] - a[0]).slice(0, 8).map(([, r]) => r);
+  const tracks = (await Promise.all(some.map((r) => sides(r).then((all) => all.slice(0, 2), () => [])))).flat();
+  if (turn !== turnNo) return;
+  if (tracks.length) play(tracks[0], tracks);
+  else toast("The free records did not answer. The radio has no adverts either.");
+}
 function tonight() {
   const picks = suggest(library.songs, { heard: moodCounts(), recent: kept.recent.map(key), sky: skyNow(), seed: Date.now(), most: 20 });
   if (picks.length) play(picks[0], picks);
   else play(STATIONS[0], STATIONS);
 }
 
-const art = (it) => (it.kind === "song" && it.id ? `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg` : it.kind === "track" || it.kind === "record" ? `https://archive.org/services/img/${it.id}` : null);
+const art = (it) => (it.kind === "song" && it.id ? `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg` : it.kind === "track" || it.kind === "record" ? `https://archive.org/cors/${it.id}/__ia_thumb.jpg` : null);
+let slow; // the turn that has kept us waiting long enough to be an advert
+addEventListener("pointerdown", () => youtubeApi().catch(() => {}), { once: true }); // ready before the first song is picked
 const NOTES = { waiting: "Finding it", paused: "Paused", lost: "Off the air tonight. Try the next one." };
 function draw() {
   const going = state === "playing" || state === "waiting";
   const live = current?.kind === "station" && going;
   const [strong, span] = $("now").children;
-  let title = current?.title ?? "Nothing on yet", note = current ? (state === "waiting" && current.kind === "song" ? "Starting on YouTube. An advert may come first." : NOTES[state]) ?? current.by ?? "" : "Pick a record, or turn the radio on.";
+  let title = current?.title ?? "Nothing on yet", note = current ? (state === "waiting" && current.kind === "song" ? slow === turnNo ? "An advert is playing. Press Skip in the player." : "Starting on YouTube. An advert may come first." : NOTES[state]) ?? current.by ?? "" : "Pick a record, or turn the radio on.";
   if (live && onDial() && !listen(kept.needle, dial().length).clear) [title, note] = ["Static", "Keep turning."];
   if (strong.textContent !== title) strong.textContent = title;
   if (span.textContent !== note) span.textContent = note;
@@ -463,7 +479,7 @@ function group(title, items, { note, more, wall } = {}) {
 let mood = "";
 let deal = new Date().toDateString();
 function shelves() {
-  chips($("moods"), [["", "Everything"], ["next", "Up next"], ["kept", "Kept"], ...Object.entries(MOODS)], mood, (value) => {
+  chips($("moods"), [["", "Everything"], ["next", "Up next"], ["kept", "Kept"], ["free", "No adverts"], ...Object.entries(MOODS)], mood, (value) => {
     mood = value;
     rows();
   });
@@ -479,6 +495,14 @@ function rows() {
     coming.append(...queue.slice(at + 1, at + 40).map((it) => row(it, queue)));
     return box.replaceChildren(el("h3", current ? `After ${current.title}` : "Nothing is lined up"), queue.length > at + 1 ? coming : el("p", current ? "When this ends, something that goes with it will follow." : "Play something, and what follows shows here."));
   }
+  if (mood === "free")
+    return box.replaceChildren(
+      el("h3", "Nothing here plays adverts from YouTube"),
+      el("p", "Records their makers give away, and live radio. A station may still read its own."),
+      button("Play a free mix", free, { className: "solid", style: "margin-top: 16px" }),
+      ...group("On the radio", shuffled(library.stations, 14)),
+      ...Object.keys(MOODS).flatMap((m) => group(MOODS[m], library.records.filter((r) => r.mood === m).slice(0, 40))),
+    );
   if (mood) {
     let most = 24;
     const all = library.songs.filter((s) => s.mood === mood), songs = all.filter((s) => !s.long), wall = el("div", null, { className: "wall" });
@@ -498,6 +522,17 @@ function rows() {
   }
   const best = Object.entries(taste).sort((a, b) => b[1] - a[1])[0]?.[0];
   const order = Object.keys(MOODS).map((m, n) => [m, (taste[m] ?? 0) * 2 - n / 20]).sort((a, b) => b[1] - a[1]).map(([m]) => m);
+  const shelfOf = (m) => {
+    const top = library.songs.filter((s) => s.mood === m && !s.long);
+    return group(MOODS[m], suggest(top, { seed: deal + m, sky, most: 12, alike: 12 }), {
+      more: button("See all", () => {
+        mood = m;
+        shelves();
+        $("sheet").scrollTo(0, 0);
+      }, { className: "plain", ariaLabel: `See all ${MOODS[m]}` }),
+    });
+  };
+  const end = el("span");
   box.replaceChildren(
     ...group("For tonight", suggest(library.songs, { heard: taste, recent: kept.recent.slice(0, 30).map(key), sky, seed: deal, most: 14 }), {
       note: best ? `Because you keep coming back to ${MOODS[best]}.` : "Picked for this hour. It learns as you listen.",
@@ -510,17 +545,15 @@ function rows() {
     ...group("Played lately", kept.recent.slice(0, 14)),
     ...group("Tune in", suggest(library.stations.map((s) => ({ ...s, by: s.title })), { heard: taste, sky, seed: deal, most: 12 }).map((s) => library.stations.find((o) => o.id === s.id))),
     ...group("A whole record", shuffled(library.records, 12), { note: "Given away free by the people who made them." }),
-    ...order.flatMap((m) => {
-      const top = library.songs.filter((s) => s.mood === m && !s.long);
-      return group(MOODS[m], suggest(top.map((s) => ({ ...s, mood: s.id })), { seed: deal + m, sky, most: 12 }).map((s) => top.find((o) => o.id === s.id)), {
-        more: button("See all", () => {
-          mood = m;
-          shelves();
-          $("sheet").scrollTo(0, 0);
-        }, { className: "plain", ariaLabel: `See all ${MOODS[m]}` }),
-      });
-    }),
+    end,
   );
+  // The shelves further down follow one by one, so a slow phone opens the page at once.
+  const rest = () => {
+    if (!end.isConnected || !order.length) return;
+    end.before(...shelfOf(order.shift()));
+    setTimeout(rest, 16);
+  };
+  setTimeout(rest, 16);
 }
 const mixed = (songs) => {
   const all = songs.map((s) => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(([, s]) => s);
@@ -640,9 +673,7 @@ async function look(asked) {
   const typed = asked;
   if (search(library.songs, asked, 3).length < 3 && !search(library.stations, asked, 1).length) asked = correct(library.songs, asked);
   const voices = VOICES.filter((v) => search([{ title: v }], asked).length);
-  const named = (items) => items.map((it) => ({ ...it, place: `${it.place ?? ""} ${MOODS[it.mood] ?? ""}`, was: it }));
-  const pick = (items, most) => search(named(items), asked, most).map((hit) => hit.was);
-  const songs = pick([...library.songs, ...kept.likes.filter((l) => l.kind === "song" && !library.songs.some((s) => s.id === l.id))], 60), stations = pick(library.stations, 12), records = pick(library.records, 12);
+  const songs = search([...library.songs, ...kept.likes.filter((l) => l.kind === "song" && !library.songs.some((s) => s.id === l.id))], asked, 60), stations = search(library.stations, asked, 12), records = search(library.records, asked, 12);
   songs.found = true;
   const show = (far, busy) => {
     const out = el("p"), more = el("a", `Look for “${typed}” on YouTube`, { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(typed)}`, target: "_blank", rel: "noopener" });
@@ -886,12 +917,15 @@ draw();
 stampCheck();
 
 fetch("library.json").then((r) => r.json()).then((book) => {
-  const tag = (kind) => (x) => ({ kind, ...x });
+  const tag = (kind) => (x) => ({ kind, ...x, genre: MOODS[x.mood] });
   library.songs = book.songs.filter((s) => !kept.shut.includes(s.id)).map(tag("song"));
   library.records = book.records.map(tag("record"));
   const ours = new Set(STATIONS.flatMap((s) => [s.id, s.title.toLowerCase()]));
-  library.stations = [...STATIONS, ...book.stations.filter((s) => !ours.has(s.id) && !ours.has(s.name.toLowerCase())).map(({ name, ...s }) => ({ kind: "station", title: name, by: s.place, ...s }))];
+  library.stations = [...STATIONS.map(tag("station")), ...book.stations.filter((s) => !ours.has(s.id) && !ours.has(s.name.toLowerCase())).map(({ name, ...s }) => ({ kind: "station", title: name, by: s.place, ...s, genre: MOODS[s.mood] }))];
   route();
+  // Index the songs a few at a time, so the first search is quick on a slow phone.
+  const index = (n) => n < library.songs.length && setTimeout(() => (search(library.songs.slice(n, n + 300), "a"), index(n + 300)), 30);
+  index(0);
 }).catch(() => toast("The library did not open. The radio still works."));
 
 import("./room.js").then(async ({ createRoom }) => {

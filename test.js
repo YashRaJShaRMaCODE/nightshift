@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { byVoice, correct, dice, hour, item, key, listen, MOODS, pack, page, place, roman, search, sendable, suggest, unpack, youtube } from "./lib.js";
 import { readFileSync } from "node:fs";
-import { clean, feed, isLong, isMusic } from "./scripts/gather.mjs";
+import { clean, era, feed, isLong, isMusic } from "./scripts/gather.mjs";
 import { STATIONS } from "./stations.js";
 
 test("the needle finds every station and static between them", () => {
@@ -84,6 +84,13 @@ test("titles are cleaned and trailers left out", () => {
   assert.equal(isMusic("Big Film Trailer"), false);
   const xml = '<title>Videos</title><author><name>Label</name></author><entry><yt:videoId>jfKfPfyJRdk</yt:videoId><title>One | Singer | Film</title><media:statistics views="7"/></entry><entry><yt:videoId>jfKfPfyJRdl</yt:videoId><title>Two Teaser</title></entry>';
   assert.deepEqual(feed(xml, "lofi"), [{ id: "jfKfPfyJRdk", title: "One", also: "Singer Film", by: "Label", mood: "lofi", views: 7 }]);
+});
+test("old songs are told from new ones by the names on them", () => {
+  assert.equal(era({ mood: "hindi", title: "Roop Tera Mastana", also: "Kishore Kumar Rajesh Khanna" }), "old");
+  assert.equal(era({ mood: "old", title: "Dil Laga Liya", also: "Preity Zinta Alka Yagnik" }), "hindi");
+  assert.equal(era({ mood: "old", title: "Ikkis", also: "Dharmendra 2025" }), "hindi");
+  assert.equal(era({ mood: "ghazal", title: "x", also: "Lata" }), "ghazal");
+  for (const title of ["roop tera mastana", "ek ladki bheegi", "lag ja gale", "babuji dheere", "kya hua tera"]) assert.ok(search(songs, title).length, title);
 });
 test("every hour has a line, every station a safe stream", () => {
   for (let h = 0; h < 24; h++) assert.equal(hour(h).length, 2);

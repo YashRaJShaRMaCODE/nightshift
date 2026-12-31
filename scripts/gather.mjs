@@ -3,8 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const CHANNELS = {
-  hindi: ["UCq-Fj5jknLsUf-MWSy4_brA", "UC56gTxNs4f9xZ7Pa2i5xNzg", "UCFFbwnve3yF62-tVXkTyHqg", "UCJrDMFOdv1I2k8n9oK_V21w", "UCbTLwN10NoCU4WDzLf1JMOA", "UC_A7K2dXFsTMAciGmnNxy-Q"],
-  old: ["UCP6uH_XlsxrXwZQ4DlqbqPg", "UCvLp-1AuQzan1R1rI1yWWoA", "UCmL1WlDI8UkXDXCXcBQN9CA"],
+  hindi: ["UCq-Fj5jknLsUf-MWSy4_brA", "UC56gTxNs4f9xZ7Pa2i5xNzg", "UCFFbwnve3yF62-tVXkTyHqg", "UCJrDMFOdv1I2k8n9oK_V21w", "UCbTLwN10NoCU4WDzLf1JMOA", "UC_A7K2dXFsTMAciGmnNxy-Q", "UCOQZiBbxmbPo3euu6ECwFUA", "UCRm96I5kmb_iGFofE5N691w"],
+  old: ["UCP6uH_XlsxrXwZQ4DlqbqPg", "UCvLp-1AuQzan1R1rI1yWWoA", "UCmL1WlDI8UkXDXCXcBQN9CA", "UCZ_OLiS7DkyCg89eV_qQMoQ", "UCtW7qWjpCZ8zps-Cf2NF26w", "UCxtwjNPrymSvS4UD_6HgcxQ"],
   ghazal: ["UCcfQ2IQNVoAb7znCP2dlIqw", "UCZVO0FgGBoF7hWsC9qLCRVQ", "UCPuWgW5k-QLEKrg4_oLbH5Q", "UCVKpBlX4MO-ciuWEk75QV0w"],
   punjabi: ["UCOsyDsO5tIt-VZ1iwjdQmew", "UCxQRUQmsAHA5GMAI4nddx_w", "UClZF7OsrECe3t_ADrjZEh_Q"],
   south: ["UCLbdVvreihwZRL6kwuEUYsA", "UCNApqoVYJbYSrni4YsbXzyQ"],
@@ -29,7 +29,7 @@ const RECORDS = {
   raga: ["subject:(sitar OR raga OR sarod OR tabla OR hindustani OR carnatic)"], lofi: ["subject:(lofi OR lo-fi OR chillhop)"], jazz: ["subject:jazz"], electronic: ["subject:(idm OR techno OR downtempo)"],
   world: ["subject:(folk OR afrobeat OR dub)"], calm: ["subject:(ambient OR piano)"], live: ["subject:(indie OR postrock)"],
 };
-const PER = { songs: 2200, stations: 26, records: 45 };
+const PER = { songs: 2200, stations: 26, records: 130 };
 
 // A label that starts with only a singer has the song after it.
 const SINGERS = /^(?:best of )?(?:arijit singh|lata mangeshkar|kishore kumar|asha bhosle|mohd\.? rafi|mohammed rafi|jagjit singh|alka yagnik|kumar sanu|udit narayan|sonu nigam|shreya ghoshal|kk|atif aslam|rahat fateh ali khan|nusrat fateh ali khan|mukesh|a\.? ?r\.? rahman|sunidhi chauhan|neha kakkar|jubin nautiyal|armaan malik)$/i;
@@ -44,9 +44,14 @@ export function clean(title) {
   name = name.replace(/\s*\(\d{4}\)/g, "").replace(/(\S{3,})\s+songs?$/i, "$1");
   return name.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s+/g, " ").replace(/^[\s\-:,.]+|[\s\-:,]+$/g, "").slice(0, 90);
 }
+/** Many old songs sit among the new ones on a label's channel, so the names on them decide. */
+const OLD = /\b(?:rafi|kishore kumar|lata|asha bhos?n?sle|mukesh|geeta dutt|hemant kumar|manna dey|talat|shamshad|suman kalyanpur|r ?d burman|s ?d burman|madan mohan|naushad|shankar jaikishan|kalyanji|rajesh khanna|dev anand|shammi kapoor|raj kapoor|shashi kapoor|dharmendra|madhubala|waheeda|sadhana|asha parekh|mumtaz|hema malini|zeenat aman|19[4-8]\d)\b/i;
+const NEW = /\b(?:199\d|20[0-2]\d|90s|remix|mashup|recreated|cover|arijit|sonu nigam|alka yagnik|udit narayan|kumar sanu|shreya|shah ?rukh|salman|aamir|akshay|hrithik|ranbir|ranveer|varun|kajol|madhuri|juhi|emraan|himesh|bobby deol|priyanka|preity|rani mukh?erji|saif|ajay devgn|aishwarya|karisma|raveena|shamita|sapna awasthi|abhijeet|pritam|neha|jonita|jassie|govinda|sunny deol|twinkle|kavita krishnamurthy|kareena|kahan shuru)\b/i;
+const age = (words) => (/\b(?:199\d|20[0-2]\d)\b/.test(words) || (NEW.test(words) && !OLD.test(words)) ? "hindi" : OLD.test(words) && !NEW.test(words) ? "old" : null);
+export const era = (song) => (["hindi", "old"].includes(song.mood) ? age(`${song.title} ${song.also ?? ""}`) ?? song.mood : song.mood);
 /** An hour of songs in one video: good to search for, wrong to be dealt among songs. */
 export const isLong = (title) => /jukebox|juke box|collection|non[- ]?stop|\btop \d+|\bhits\b|songs\b|best of|playlist|\bhours?\b|\bvol(?:ume)?\b|full album|mix tape|mixtape|live radio|24\/7|compilation|\blive stream/i.test(title);
-export const isMusic = (title) => !/trailer|teaser|full movie|movie scene|\bscene\b|interview|podcast|episode|\bepi?\b ?\d|behind the|making of|announcement|promo\b|reaction|#shorts|dialogue|comedy/i.test(title);
+export const isMusic = (title) => !/trailer|teaser|full movie|movie scene|\bscene\b|interview|podcast|episode|\bepi?\b ?\d|behind the|making of|announcement|promo\b|reaction|#shorts|dialogue|comedy|karaoke/i.test(title);
 
 export function feed(xml, mood) {
   const by = clean(xml.match(/<author>\s*<name>([^<]*)/)?.[1] ?? "");
@@ -74,7 +79,7 @@ const PLAYLISTS = JSON.parse(await readFile(new URL("playlists.json", import.met
 const pairs = (book) => Object.entries(book).flatMap(([mood, list]) => list.map((item) => [mood, item]));
 
 async function songs(old) {
-  const feeds = pairs(CHANNELS).flatMap(([mood, id]) => ["UULP", "UULF"].map((kind) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${kind}${id.slice(2)}`, id])).concat(pairs(PLAYLISTS).filter((_, n) => old.length < 5000 || n % 6 === Math.floor(Date.now() / 864e5) % 6).map(([mood, id]) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${id}`, id]));
+  const feeds = pairs(CHANNELS).flatMap(([mood, id]) => ["UULP", "UULF"].map((kind) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${kind}${id.slice(2)}`, id])).concat(pairs(PLAYLISTS).filter((_, n) => old.length < 5000 || process.env.FULL || n % 6 === Math.floor(Date.now() / 864e5) % 6).map(([mood, id]) => [mood, `https://www.youtube.com/feeds/videos.xml?playlist_id=${id}`, id]));
   const fresh = (await pool(feeds, 16, async ([mood, url, id]) => {
     // The popular list calls itself by another name, so the channel's own feed says who it is.
     const reply = await get(url);
@@ -95,9 +100,10 @@ async function songs(old) {
   for (const { channel: _channel, ...song } of fresh) {
     const was = known.get(song.id), also = (was?.also ?? "").length > (song.also ?? "").length ? was.also : song.also;
     // "New Hindi" is only where a song goes when nothing says more about it.
-    const kind = song.mood !== "hindi" ? song.mood : was && was.mood !== "hindi" ? was.mood : /\b19[4-8]\d\b/.test(also ?? "") ? "old" : "hindi";
+    const kind = song.mood !== "hindi" ? song.mood : was && was.mood !== "hindi" ? was.mood : "hindi";
     known.set(song.id, { ...song, mood: kind, by: was?.by ?? labels.get(song.id) ?? song.by, ...(also && { also }) });
   }
+  for (const song of known.values()) song.mood = era(song);
   const count = {}, names = new Set();
   const twice = ({ title, by }) => names.has(`${title}${by}`.toLowerCase()) || !names.add(`${title}${by}`.toLowerCase());
   return [...known.values()].filter((song) => !gone.has(song.id)).sort((a, b) => b.views - a.views).filter((song) => !twice(song) && (count[song.mood] = (count[song.mood] ?? 0) + 1) <= PER.songs);

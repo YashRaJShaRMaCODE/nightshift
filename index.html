@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; style-src 'self'; font-src 'self'; img-src 'self' https://i.ytimg.com https://archive.org https://*.archive.org; manifest-src 'self'; worker-src 'self'; media-src https:; connect-src 'self' https://de1.api.radio-browser.info https://www.youtube.com https://archive.org; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
-<title>Nightshift: a room for the late hours</title>
-<meta name="description" content="A listening room in your browser. Hindi film songs, ghazals, lo-fi and live sessions, hundreds of radio stations, rain at the window, and a diary for the night.">
-<meta name="theme-color" content="#14211f"><meta property="og:title" content="Nightshift"><meta property="og:description" content="A room for the late hours. Put something on."><meta property="og:image" content="https://yashrajsharmacode.github.io/nightshift/room.webp">
+<title>Nightshift: a club for the late hours</title>
+<meta name="description" content="A 3D club in your browser. Hindi film songs, ghazals, electronic and live sessions, hundreds of radio stations, lasers, and a diary for the night.">
+<meta name="theme-color" content="#050608"><meta property="og:title" content="Nightshift"><meta property="og:description" content="A club for the late hours. Put something on."><meta property="og:image" content="https://yashrajsharmacode.github.io/nightshift/room.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>
+<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/shoulders.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
@@ -18,13 +18,13 @@
 <main>
   <div id="scene"><canvas id="room-view" aria-hidden="true"></canvas>
     <div id="spots">
-      <a href="#library" data-spot="library">Records</a><a href="#radio" data-spot="radio">Radio</a><a href="#window" data-spot="window">Window</a><a href="#diary" data-spot="diary">Diary</a><a href="#stamps" data-spot="stamps">Stamps</a>
+      <a href="#library" data-spot="library">Records</a><a href="#radio" data-spot="radio">Radio</a><a href="#window" data-spot="window">Lights</a><a href="#diary" data-spot="diary">Diary</a><a href="#stamps" data-spot="stamps">Stamps</a>
     </div>
-    <button id="tonight" type="button">Play something for tonight</button>
+    <button id="tonight" type="button">Start the night</button>
   </div>
   <aside id="screen" aria-label="YouTube player" hidden><div id="tube"></div></aside>
   <div id="sheet" hidden>
-    <a id="shut" href="#room">Back to the room</a>
+    <a id="shut" href="#room">Back to the floor</a>
     <section id="library" aria-labelledby="library-name" hidden>
       <h2 id="library-name">Records</h2>
       <div id="moods" class="chips" role="group" aria-label="Kind of music"></div>
@@ -38,12 +38,13 @@
       <ul id="stations" class="list"></ul>
     </section>
     <section id="window" aria-labelledby="window-name" hidden>
-      <h2 id="window-name">Window</h2>
+      <h2 id="window-name">Lights</h2>
+      <label class="check"><input id="lamp" type="checkbox" checked>Lasers and beams on</label>
+      <fieldset id="paint"><legend>Colour</legend></fieldset>
+      <h3>Under the music</h3>
       <div id="faders"></div>
-      <fieldset id="sky"><legend>Outside it is</legend></fieldset>
-      <fieldset id="paint"><legend>Walls</legend></fieldset>
+      <fieldset id="sky"><legend>The hour</legend></fieldset>
       <fieldset id="sleep"><legend>Switch everything off</legend><label><input type="radio" name="sleep" value="0" checked>Never</label><label><input type="radio" name="sleep" value="15">15 min</label><label><input type="radio" name="sleep" value="30">30 min</label><label><input type="radio" name="sleep" value="60">1 hour</label></fieldset>
-      <label class="check"><input id="lamp" type="checkbox" checked>Lamp on</label>
     </section>
     <section id="diary" aria-labelledby="diary-name" hidden>
       <h2 id="diary-name">Diary</h2>
@@ -66,6 +67,6 @@
   <label id="loud">Volume<input id="volume" type="range" min="0" max="100" value="70"></label>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Place in the song" hidden>
 </section>
-<nav aria-label="Room"><a href="#library">Records</a><a href="#radio">Radio</a><a href="#window">Window</a><a href="#diary">Diary</a><a href="#stamps">Stamps</a></nav>
+<nav aria-label="Club"><a href="#library">Records</a><a href="#radio">Radio</a><a href="#window">Lights</a><a href="#diary">Diary</a><a href="#stamps">Stamps</a></nav>
 <p id="toast" role="status"></p>
 </body></html>
